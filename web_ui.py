@@ -17,10 +17,14 @@ EXPORT_DIR = Path("outputs/cam_exports")
 _SERVICE: InferenceService | None = None
 
 
-def initialize_from_config(config_path: Path) -> InferenceService:
+def initialize_from_config(
+    config_path: Path, *, download_missing: bool = False
+) -> InferenceService:
     """Initialize the default adapter used by predict_and_visualize()."""
     global _SERVICE
-    _SERVICE = InferenceService.from_config(config_path)
+    _SERVICE = InferenceService.from_config(
+        config_path, download_missing=download_missing
+    )
     return _SERVICE
 
 
@@ -43,9 +47,13 @@ def predict_and_visualize(image: Image.Image) -> tuple[np.ndarray, str]:
     return _present(_SERVICE.predict(image))
 
 
-def build_interface(config_path: Path = DEFAULT_CONFIG_PATH) -> gr.Interface:
+def build_interface(
+    config_path: Path = DEFAULT_CONFIG_PATH, *, download_missing: bool = False
+) -> gr.Interface:
     """Bind each interface to its own cached service instance."""
-    service = InferenceService.from_config(config_path)
+    service = InferenceService.from_config(
+        config_path, download_missing=download_missing
+    )
 
     def predict(image):
         if image is None:
@@ -64,4 +72,10 @@ def build_interface(config_path: Path = DEFAULT_CONFIG_PATH) -> gr.Interface:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Deepfake detection UI")
     parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
-    build_interface(parser.parse_args().config).launch()
+    parser.add_argument(
+        "--download-weights",
+        action="store_true",
+        help="Download missing compatible release weights",
+    )
+    args = parser.parse_args()
+    build_interface(args.config, download_missing=args.download_weights).launch()

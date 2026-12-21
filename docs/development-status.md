@@ -19,8 +19,6 @@ typed transform configuration, and removes duplicate standalone trainers.
 
 The following work remains after the merge:
 
-- Resolve weight-download parity with main; evaluation metrics, validation-based
-  thresholds, confusion matrices, ROC plots, and metrics.jsonl have been restored.
 - Repair auto-resume across timestamped run directories and explicit resume paths;
   verify optimizer, scheduler, and warmup behavior on resumption.
 - Verify saved training class mappings in legacy labeled evaluation. The image
@@ -98,3 +96,22 @@ the web UI both use its cached models, preprocessing, class mapping, predictions
 and optional Grad-CAM. See [the service guide](inference-service.md) for usage.
 New training checkpoints include class_to_idx. Legacy/raw checkpoints need an
 explicit data.class_labels mapping, supplied in the release inference config.
+
+## Fresh-clone quickstart
+
+Headless and UI requirements now have separate entrypoints. The README documents
+CPU installation, the included samples, image inference, and optional UI startup.
+Release downloads are explicit (`--download-weights` or download_missing=True),
+size/checksum verified, and never replace existing files. samples/manifest.json
+records provenance for two NASA photographs and two StyleGAN faces. These are
+functional demos rather than an accuracy benchmark.
+
+Verification for this quickstart: a fresh CPU-only environment installed both
+profiles successfully; the headless profile contained no Gradio, torchaudio or
+NVIDIA runtime packages. A clean checkout copy with no dataset or weights
+downloaded and verified the default release, generated JSON plus Grad-CAM, and
+verified the cached artifact on a second command. All three local release
+artifacts matched their pinned sizes and digests. The optional UI's localhost
+configuration endpoint responded correctly and the server shut down cleanly.
+The full suite in the fresh environment passed 81 tests, with three accuracy
+training tests deselected; Ruff, whitespace and dependency checks passed.

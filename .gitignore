@@ -14,3 +14,9 @@ runs/
 
 # Ignore compiled Python files
 *.pyc
+
+# Interrupted checkpoint downloads
+weights/*.part
+
+# Local quickstart environment
+.venv/

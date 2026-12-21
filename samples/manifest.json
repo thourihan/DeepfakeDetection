@@ -1,0 +1,42 @@
+[
+  {
+    "path": "real/neil_armstrong.jpg",
+    "label": "real",
+    "source": "https://commons.wikimedia.org/wiki/File:Neil_Armstrong_pose.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0d/Neil_Armstrong_pose.jpg/250px-Neil_Armstrong_pose.jpg",
+    "author": "NASA (photographer uncredited)",
+    "rights_designation": "PD-USGov-NASA",
+    "description": "Historical NASA photograph",
+    "modifications": "Wikimedia-provided 250-pixel thumbnail; no further edits"
+  },
+  {
+    "path": "real/eileen_collins.jpg",
+    "label": "real",
+    "source": "https://commons.wikimedia.org/wiki/File:Commander_Eileen_Collins_-_GPN-2000-001177.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Commander_Eileen_Collins_-_GPN-2000-001177.jpg/250px-Commander_Eileen_Collins_-_GPN-2000-001177.jpg",
+    "author": "NASA / Robert Markowitz",
+    "rights_designation": "PD-USGov-NASA",
+    "description": "Historical NASA photograph",
+    "modifications": "Wikimedia-provided 250-pixel thumbnail; no further edits"
+  },
+  {
+    "path": "fake/stylegan_man.jpg",
+    "label": "fake",
+    "source": "https://commons.wikimedia.org/wiki/File:Man_2.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/Man_2.jpg/250px-Man_2.jpg",
+    "author": "StyleGAN; uploaded by Owlsmcgee",
+    "rights_designation": "PD-algorithm",
+    "description": "Fully synthesized StyleGAN face; not a face swap",
+    "modifications": "Wikimedia-provided 250-pixel thumbnail; no further edits"
+  },
+  {
+    "path": "fake/stylegan_woman.jpg",
+    "label": "fake",
+    "source": "https://commons.wikimedia.org/wiki/File:Woman_1.jpg",
+    "download_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1f/Woman_1.jpg/250px-Woman_1.jpg",
+    "author": "StyleGAN; uploaded by Owlsmcgee",
+    "rights_designation": "PD-algorithm",
+    "description": "Fully synthesized StyleGAN face; not a face swap",
+    "modifications": "Wikimedia-provided 250-pixel thumbnail; no further edits"
+  }
+]
