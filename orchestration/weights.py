@@ -157,15 +157,18 @@ def download_artifact(path: str | Path, artifact: ReleaseArtifact) -> bool:
 
 
 def download_config_weights(
-    config_path: str | Path, *, models=None
+    config_path: str | Path, *, models=None, missing_only: bool = False
 ) -> list[tuple[Path, bool]]:
-    """Download/verify the selected release artifacts without constructing models."""
+    """Download selected releases without constructing models.
+
+    By default, verify existing files as official release artifacts. Evaluation
+    uses missing_only=True to preserve arbitrary existing trained checkpoints.
+    """
     from .config import load_config, merge_model_config, select_models
     from .model_factory import resolve_image_size
     from .runtime import require_weights_path
 
     cfg = load_config(Path(config_path))
-    validate_release_labels(cfg.data.class_labels)
     names = select_models(
         cfg.selection if models is None else models, tuple(cfg.models)
     )
@@ -177,6 +180,10 @@ def download_config_weights(
         if not resolved.inference.weights:
             require_weights_path(None)
         path = Path(resolved.inference.weights).expanduser()
+        if missing_only and path.is_file():
+            plan.append((path, None))
+            continue
+        validate_release_labels(cfg.data.class_labels)
         artifact = artifact_for_model(
             resolved.model,
             resolved.num_classes,
@@ -185,4 +192,7 @@ def download_config_weights(
             ),
         )
         plan.append((path, artifact))
-    return [(path, download_artifact(path, artifact)) for path, artifact in plan]
+    return [
+        (path, download_artifact(path, artifact) if artifact is not None else False)
+        for path, artifact in plan
+    ]

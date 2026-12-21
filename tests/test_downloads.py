@@ -193,3 +193,92 @@ def test_release_download_rejects_custom_label_semantics(labels):
 
     with pytest.raises(ValueError, match="Custom label mappings"):
         validate_release_labels(labels)
+
+
+@pytest.mark.parametrize("existing_id", ["resnet18", "efficientformerv2_s1"])
+def test_evaluation_downloads_preserve_existing_custom_checkpoints(
+    tmp_path, monkeypatch, existing_id
+):
+    pytest.importorskip("torch")
+    import inference
+    import orchestration.weights as weights
+
+    existing = tmp_path / "custom.pth"
+    existing.write_bytes(b"user fine-tuned checkpoint")
+    missing = tmp_path / "release.pth"
+    payload = b"published checkpoint"
+    cfg = {
+        "device": "cpu",
+        "data": {"root": "unused", "class_labels": {"0": "fake", "1": "real"}},
+        "models": {
+            "custom": {
+                "model": {"id": existing_id},
+                "inference": {"weights": str(existing)},
+            },
+            "release": {
+                "model": {"id": "efficientformerv2_s1"},
+                "inference": {"weights": str(missing)},
+            },
+        },
+    }
+    config = tmp_path / "config.json"
+    config.write_text(json.dumps(cfg))
+    monkeypatch.setattr(weights, "artifact_for_model", lambda *a: artifact(payload))
+    network = []
+
+    def response(*args, **kwargs):
+        network.append(1)
+        return io.BytesIO(payload)
+
+    monkeypatch.setattr(weights, "urlopen", response)
+    evaluations = []
+
+    def evaluate(path, *, mode):
+        assert path == config.resolve() and mode == "inference"
+        assert existing.read_bytes() == b"user fine-tuned checkpoint"
+        assert missing.read_bytes() == payload
+        evaluations.append(1)
+
+    monkeypatch.setattr("orchestration.orchestrator.orchestrate", evaluate)
+    monkeypatch.setattr(
+        sys, "argv", ["inference.py", "--config", str(config), "--download-weights"]
+    )
+    inference.main()
+    assert network == [1] and evaluations == [1]
+    # The explicit download command still rejects non-release existing bytes.
+    with pytest.raises(ValueError, match="mismatch"):
+        weights.download_config_weights(config)
+    assert existing.read_bytes() == b"user fine-tuned checkpoint"
+
+
+def test_missing_only_downloads_skip_release_validation_for_existing_custom_models(
+    tmp_path, monkeypatch
+):
+    pytest.importorskip("torch")
+    from orchestration.weights import download_config_weights
+
+    existing = tmp_path / "custom.pth"
+    existing.write_bytes(b"custom")
+    config = tmp_path / "config.json"
+    config.write_text(
+        json.dumps(
+            {
+                "data": {"root": "unused"},
+                "models": {
+                    "custom": {
+                        "model": {"id": "resnet18"},
+                        "inference": {"weights": str(existing)},
+                    }
+                },
+            }
+        )
+    )
+    monkeypatch.setattr(
+        "orchestration.weights.artifact_for_model",
+        lambda *a: pytest.fail("Existing model checked for release eligibility"),
+    )
+    monkeypatch.setattr(
+        "orchestration.weights.urlopen",
+        lambda *a, **kw: pytest.fail("Existing model used network"),
+    )
+    assert download_config_weights(config, missing_only=True) == [(existing, False)]

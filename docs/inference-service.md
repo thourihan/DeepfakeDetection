@@ -135,3 +135,8 @@ Existing inference checkpoints remain untouched. Downloads use pinned sizes and
 SHA-256 digests published for the release, and become visible only after
 verification. Failed downloads clean their temporary files. An explicit download
 command verifies existing release files and errors if they do not match.
+
+For labeled evaluation, `python inference.py --download-weights` downloads only
+missing compatible releases and leaves existing custom architectures or fine-tuned
+checkpoints alone. Release eligibility and checksum verification of existing files
+are reserved for the explicit `python download_weights.py` command.

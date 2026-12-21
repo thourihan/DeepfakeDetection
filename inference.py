@@ -48,7 +48,7 @@ def main() -> None:
         if args.download_weights:
             from orchestration.weights import download_config_weights
 
-            download_config_weights(args.config)
+            download_config_weights(args.config, missing_only=True)
         from orchestration.orchestrator import orchestrate
 
         orchestrate(args.config.resolve(), mode="inference")

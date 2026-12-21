@@ -203,6 +203,8 @@ Downloads are verified before becoming visible at the configured path. Failed
 or interrupted downloads leave no usable partial checkpoint. Existing files are
 never replaced; the explicit downloader verifies them and reports a mismatch.
 Normal inference continues to accept your existing custom trained checkpoints.
+Labeled evaluation with `--download-weights` also skips existing checkpoints;
+only the explicit `download_weights.py` command verifies existing release files.
 
 The default inference selection is EfficientFormerV2-S1. For manual downloads, use the matching
 [v0.3.0 release asset](https://github.com/thourihan/DeepfakeDetection/releases/tag/v0.3.0)
