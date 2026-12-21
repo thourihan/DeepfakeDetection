@@ -10,7 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
 
 import gradio as gr
 import numpy as np
@@ -25,6 +24,7 @@ from torchvision import transforms
 
 from orchestration.model_factory import build_model
 from orchestration.orchestrator import load_config, merge_model_config
+from orchestration.runtime import load_inference_weights, require_weights_path
 from orchestration.transforms import build_transforms
 
 # ---------------------------------------------------------------------------
@@ -163,14 +163,10 @@ def initialize_from_config(config_path: Path) -> None:
         transform = build_transforms(image_size, resolved.transforms.eval, train=False)
         normalize = _detect_normalization(transform)
 
-        weights_path = _resolve_weights_path(resolved.inference.weights)
+        weights_path = require_weights_path(_resolve_weights_path(resolved.inference.weights))
 
         model = build_model(resolved.model, resolved.num_classes)
-        if weights_path:
-            state: Any = torch.load(weights_path, map_location="cpu")
-            if isinstance(state, dict) and "model" in state:
-                state = state["model"]
-            model.load_state_dict(state, strict=False)
+        load_inference_weights(model, weights_path)
         model = model.to(DEVICE)
         model.eval()
 

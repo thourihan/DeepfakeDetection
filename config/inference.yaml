@@ -15,6 +15,7 @@ defaults:
     batch_size: 64
     num_workers: 4
   inference:
+    img_size: 224
     batch_size: 64
     num_workers: 4
   transforms:
@@ -23,12 +24,6 @@ defaults:
       center_crop: true
 
 models:
-  repvit_m1:
-    model:
-      id: repvit_m1.dist_in1k
-    inference:
-      weights: weights/repvit_m1.pth
-
   efficientformerv2_s1:
     model:
       id: efficientformerv2_s1
@@ -47,12 +42,12 @@ models:
 
   efficientnet_b3:
     model:
-      id: efficientnet_b3
+      kind: import
+      builder: orchestration.model_registry:build_released_efficientnet
+      img_size: 224
     inference:
       weights: weights/efficientnet_b3.pth
 
 selection:
-  - repvit_m1
+  # Start with one released model. Add the other released models above as needed.
   - efficientformerv2_s1
-  - faster_vit_2_224
-  - efficientnet_b3

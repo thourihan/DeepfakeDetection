@@ -98,6 +98,33 @@ There are three main entrypoints, all routed through `orchestrator.py` and drive
 
 Pass `--config` to any script to point at an alternate YAML while keeping the same structure.
 
+### Inference checkpoints
+
+Inference requires an explicit `inference.weights` file and rejects missing or
+incompatible parameters. Both the CLI and UI use the same strict checkpoint loader.
+Raw PyTorch state dictionaries and checkpoints containing `model` or `state_dict`
+are supported. Missing files produce an error with the release download link.
+
+The default inference selection is EfficientFormerV2-S1. Download the matching
+[v0.3.0 release asset](https://github.com/thourihan/DeepfakeDetection/releases/tag/v0.3.0)
+and save it using the configured local filename:
+
+| Release asset | Local path |
+| --- | --- |
+| `efficientformerv2_s1_v0.3.0.pth` | `weights/efficientformerv2_s1.pth` |
+| `efficientnet_b3_v0.3.0.pth` | `weights/efficientnet_b3.pth` |
+| `faster_vit_2_224_v0.3.0.pth` | `weights/faster_vit_2_224.pth` |
+
+The other released models can be added to `selection` in `config/inference.yaml`.
+RepViT remains available for training but has no v0.3.0 release checkpoint.
+The released EfficientNet weights use `efficientnet_pytorch`, so their inference
+entry uses `build_released_efficientnet`. Newly trained `timm` EfficientNet weights
+need an inference model entry with `kind: timm` and `id: efficientnet_b3` instead.
+The shipped release inference configuration uses 224-pixel inputs.
+
+See [development status](docs/development-status.md) for the remaining merge gates
+on the shared-engine refactor.
+
 Each run directory contains `checkpoints/` (latest & best checkpoints), `logs/` (console outputs), and `plots/` (confusion matrix and ROC curve when labels are available). The setup targets frame-level deepfake vs. real classification but works for multiclass `ImageFolder` datasets as well.
 
 ### Per-model transform toggles

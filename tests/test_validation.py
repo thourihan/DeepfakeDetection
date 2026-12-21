@@ -24,17 +24,17 @@ Add ``-k "not gpu"`` to skip them.
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
-import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 torch = pytest.importorskip("torch")
-PIL = pytest.importorskip("PIL")
+pytest.importorskip("PIL")
 import PIL.Image  # noqa: E402
 
 # ---------------------------------------------------------------------------
@@ -134,8 +134,8 @@ class TestConfigLoading:
 
     def test_unknown_training_key_raises(self, tmp_path: Path) -> None:
         """extra='forbid' should catch typos in training config."""
-        import yaml
         from pydantic import ValidationError
+
         from orchestration.config_schema import OrchestratorConfig
         bad = {
             "data": {"root": str(tmp_path)},
@@ -146,8 +146,8 @@ class TestConfigLoading:
             OrchestratorConfig(**bad)
 
     def test_unknown_transform_key_raises(self, tmp_path: Path) -> None:
-        import yaml
         from pydantic import ValidationError
+
         from orchestration.config_schema import OrchestratorConfig
         bad = {
             "data": {"root": str(tmp_path)},
@@ -203,8 +203,9 @@ class TestTransforms:
         assert out.shape == (3, 224, 224)
 
     def test_train_pipeline_has_augmentation(self) -> None:
-        from orchestration.transforms import TransformConfig, build_transforms
         from torchvision import transforms as T
+
+        from orchestration.transforms import TransformConfig, build_transforms
         cfg = TransformConfig(random_resized_crop=True, random_flip=True)
         tf = build_transforms(224, cfg, train=True)
         op_types = [type(op) for op in tf.transforms]
@@ -212,14 +213,16 @@ class TestTransforms:
         assert T.RandomHorizontalFlip in op_types
 
     def test_normalize_present_by_default(self) -> None:
-        from orchestration.transforms import TransformConfig, build_transforms
         from torchvision import transforms as T
+
+        from orchestration.transforms import TransformConfig, build_transforms
         tf = build_transforms(224, TransformConfig(), train=False)
         assert any(isinstance(op, T.Normalize) for op in tf.transforms)
 
     def test_normalize_absent_when_disabled(self) -> None:
-        from orchestration.transforms import TransformConfig, build_transforms
         from torchvision import transforms as T
+
+        from orchestration.transforms import TransformConfig, build_transforms
         tf = build_transforms(224, TransformConfig(normalize=False), train=False)
         assert not any(isinstance(op, T.Normalize) for op in tf.transforms)
 
@@ -281,8 +284,8 @@ class TestWarmup:
     def test_warmup_freezes_backbone(self, tmp_path: Path) -> None:
         """After warmup setup, only head params should require gradients."""
         import timm
+
         from orchestration.engine import _find_head
-        from torch import nn
 
         model = timm.create_model("resnet18", pretrained=False, num_classes=2)
         head = _find_head(model)

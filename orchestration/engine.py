@@ -29,7 +29,12 @@ from torch.utils.data import DataLoader
 from torchvision import datasets
 
 from .model_factory import ModelBuildConfig, build_model, infer_default_image_size
-from .runtime import CheckpointManager, RunContext
+from .runtime import (
+    CheckpointManager,
+    RunContext,
+    load_inference_weights,
+    require_weights_path,
+)
 from .transforms import TransformConfig, TransformSplitConfig, build_transforms
 
 console = Console()
@@ -343,6 +348,7 @@ def run_inference(
     model_cfg: EngineConfig,
     weights_path: Path | None,
 ) -> dict[str, Any]:
+    weights_path = require_weights_path(weights_path)
     device = run_context.device
     image_size = (
         model_cfg.inference.img_size
@@ -367,14 +373,7 @@ def run_inference(
     )
 
     model = build_model(model_cfg.model, model_cfg.num_classes).to(device)
-    ckpt = CheckpointManager(run_context, fingerprint=model_cfg.model_fingerprint)
-    if weights_path:
-        state = torch.load(weights_path, map_location="cpu")
-        if isinstance(state, dict) and "model" in state:
-            state = state["model"]
-        model.load_state_dict(state, strict=False)
-    else:
-        ckpt.load(model=model, prefer_best=True, strict=True)
+    load_inference_weights(model, weights_path)
 
     model.eval()
     correct = 0

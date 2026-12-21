@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import random
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -9,6 +9,41 @@ from typing import Any
 
 import numpy as np
 import torch
+
+
+def require_weights_path(path: Path | None) -> Path:
+    """Require an explicit, existing checkpoint before starting inference."""
+    if path is None:
+        raise ValueError("Inference requires trained weights. Set inference.weights to a checkpoint file.")
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Inference weights not found: {path}. Download the matching checkpoint from "
+            "https://github.com/thourihan/DeepfakeDetection/releases/tag/v0.3.0 "
+            "or set inference.weights to your trained checkpoint."
+        )
+    return path
+
+
+def load_inference_weights(model: torch.nn.Module, path: Path | None) -> None:
+    """Load a raw state dict or a training checkpoint with exact key/shape matching."""
+    path = require_weights_path(path)
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    if isinstance(state, Mapping):
+        if "model" in state:
+            state = state["model"]
+        elif "state_dict" in state:
+            state = state["state_dict"]
+    if not isinstance(state, Mapping) or not state:
+        raise ValueError(f"Checkpoint '{path}' does not contain a nonempty model state dict.")
+    try:
+        model.load_state_dict(state, strict=True)
+    except RuntimeError as exc:
+        raise ValueError(
+            f"Checkpoint '{path}' is incompatible with the configured model. "
+            "Use the matching architecture and number of classes. "
+            f"Details: {exc}"
+        ) from exc
 
 
 @dataclass
@@ -139,4 +174,4 @@ def require_num_classes(
     )
 
 
-__all__ = ["RunContext", "CheckpointManager", "apply_seed", "require_num_classes"]
+__all__ = ["RunContext", "CheckpointManager", "apply_seed", "require_num_classes", "require_weights_path", "load_inference_weights"]

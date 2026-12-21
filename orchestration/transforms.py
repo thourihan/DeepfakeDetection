@@ -25,7 +25,6 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 from torchvision import transforms
 
-
 # ---------------------------------------------------------------------------
 # Typed configuration
 # ---------------------------------------------------------------------------
@@ -68,11 +67,11 @@ class TransformSplitConfig(BaseModel):
     )
 
     @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> "TransformSplitConfig":
+    def from_dict(cls, raw: dict[str, Any]) -> TransformSplitConfig:
         """Parse a raw YAML mapping into a typed split config."""
         return cls.model_validate(raw)
 
-    def merge_over(self, other: "TransformSplitConfig") -> "TransformSplitConfig":
+    def merge_over(self, other: TransformSplitConfig) -> TransformSplitConfig:
         """Return a new config where *other* overrides fields set in *self*.
 
         Fields not explicitly set in *other* (``exclude_unset=True``) fall

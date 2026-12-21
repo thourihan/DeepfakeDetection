@@ -13,7 +13,13 @@ import torch
 import yaml
 from rich.console import Console
 
-from .config_schema import DefaultsConfig, InferenceConfig, ModelConfig, OrchestratorConfig, TrainingConfig
+from .config_schema import (
+    DefaultsConfig,
+    InferenceConfig,
+    ModelConfig,
+    OrchestratorConfig,
+    TrainingConfig,
+)
 from .engine import EngineConfig, run_inference, train_model
 from .model_factory import ModelBuildConfig, fingerprint
 from .runtime import RunContext

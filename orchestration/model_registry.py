@@ -8,7 +8,6 @@ model entry specifies ``kind: import`` and a ``builder`` path like
 from __future__ import annotations
 
 import timm
-from fastervit import create_model
 from torch import nn
 
 
@@ -26,9 +25,23 @@ def build_fastervit(*, num_classes: int, model_name: str = "faster_vit_2_224", p
             model_name: faster_vit_2_224
             pretrained: true
     """
+    from fastervit import create_model
+
     model = create_model(model_name, pretrained=pretrained)
     in_features = model.head.in_features  # type: ignore[attr-defined]
     model.head = nn.Linear(in_features, num_classes)  # type: ignore[attr-defined]
+    return model
+
+
+def build_released_efficientnet(*, num_classes: int) -> nn.Module:
+    """Build the efficientnet_pytorch topology used by the v0.3.0 checkpoint.
+
+    Its parameter names differ from timm's EfficientNet; the released weights
+    must be loaded with this builder rather than the timm training topology.
+    """
+    from efficientnet_pytorch import EfficientNet
+
+    model = EfficientNet.from_name("efficientnet-b3", num_classes=num_classes)
     return model
 
 
@@ -41,4 +54,4 @@ def build_timm(*, num_classes: int, model_name: str, pretrained: bool = False, *
     return timm.create_model(model_name, pretrained=pretrained, num_classes=num_classes, **kwargs)
 
 
-__all__ = ["build_fastervit", "build_timm"]
+__all__ = ["build_fastervit", "build_released_efficientnet", "build_timm"]
