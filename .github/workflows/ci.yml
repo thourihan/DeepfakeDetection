@@ -55,4 +55,4 @@ jobs:
           pydantic PyYAML rich gradio
           'grad-cam @ git+https://github.com/jacobgil/pytorch-grad-cam.git@781dbc0d16ffa95b6d18b96b7b829840a82d93d1'
       - name: Run checkpoint guards and training/inference round trip
-        run: python -m pytest -q tests/test_checkpoint_loading.py tests/test_orchestrator_integration.py tests/test_review_regressions.py
+        run: python -m pytest -q tests/test_checkpoint_loading.py tests/test_orchestrator_integration.py tests/test_review_regressions.py tests/test_final_review.py

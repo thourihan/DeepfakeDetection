@@ -86,7 +86,7 @@ def merge_model_config(
 
     # Model build config: defaults then per-model overrides
     model_defaults = _clean(defaults.model) if defaults and defaults.model else {}
-    merged_model = ModelBuildConfig(**{**model_defaults, **_clean(cfg.model)})
+    merged_model = ModelBuildConfig(**{"kind": "timm", **model_defaults, **_clean(cfg.model)})
 
     # Training config
     training_defaults = defaults.training.model_dump(exclude_unset=True) if defaults and defaults.training else {}

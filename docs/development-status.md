@@ -72,3 +72,23 @@ Regression coverage is in tests/test_review_regressions.py and runs in CPU CI.
 
 After these fixes, the complete offline suite passed: 45 tests passed and three
 dataset-based accuracy tests were deselected. Ruff and whitespace checks passed.
+
+## Final review fixes
+
+The three findings from review 6449355519 are addressed:
+
+- RGB conversion uses a module-level callable so training and evaluation
+  transforms can be pickled for spawned DataLoader workers.
+- A per-model transform override only merges flags from splits explicitly
+  supplied, preserving defaults for omitted training or evaluation splits.
+- An omitted model kind remains distinguishable from an explicit `timm` kind,
+  preserving inherited import builders while allowing explicit overrides.
+
+The new tests reproduced six failures before the fixes. Coverage includes actual
+spawned workers reading grayscale images, both directions of split inheritance,
+empty and kwargs-only import-model overrides, and an explicit timm override.
+These tests are included in CPU CI.
+
+Verification after the final fixes: 52 offline tests passed, three dataset-based
+accuracy tests were deselected, and Ruff and whitespace checks passed. The local
+spawn tests required process socket permissions outside the workspace sandbox.

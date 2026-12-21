@@ -80,11 +80,11 @@ class TransformSplitConfig(BaseModel):
         """
         train_merged = {
             **self.train.model_dump(),
-            **other.train.model_dump(exclude_unset=True),
+            **(other.train.model_dump(exclude_unset=True) if "train" in other.model_fields_set else {}),
         }
         eval_merged = {
             **self.eval.model_dump(),
-            **other.eval.model_dump(exclude_unset=True),
+            **(other.eval.model_dump(exclude_unset=True) if "eval" in other.model_fields_set else {}),
         }
         return TransformSplitConfig(
             train=TransformConfig(**train_merged),
@@ -98,6 +98,11 @@ class TransformSplitConfig(BaseModel):
 
 _IMAGENET_MEAN = [0.485, 0.456, 0.406]
 _IMAGENET_STD = [0.229, 0.224, 0.225]
+
+
+def _ensure_rgb(image):
+    """Module-level callable so transforms can be pickled by spawned workers."""
+    return image.convert("RGB") if image.mode != "RGB" else image
 
 
 def build_transforms(image_size: int, config: TransformConfig, *, train: bool) -> transforms.Compose:
@@ -120,7 +125,7 @@ def build_transforms(image_size: int, config: TransformConfig, *, train: bool) -
     ops: list[Any] = []
 
     if config.ensure_rgb:
-        ops.append(transforms.Lambda(lambda img: img.convert("RGB") if img.mode != "RGB" else img))
+        ops.append(transforms.Lambda(_ensure_rgb))
 
     if config.random_resized_crop:
         ops.append(transforms.RandomResizedCrop(image_size, scale=(0.9, 1.0)))

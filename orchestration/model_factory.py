@@ -21,7 +21,8 @@ ModelKind = Literal["timm", "import"]
 class ModelBuildConfig:
     """Configuration describing how to construct a model."""
 
-    kind: ModelKind = "timm"
+    # None means omitted, allowing defaults.model.kind to survive merging.
+    kind: ModelKind | None = None
     id: str | None = None
     builder: str | None = None
     pretrained: bool | None = None
@@ -34,7 +35,7 @@ def build_model(model_cfg: ModelBuildConfig, num_classes: int, *, image_size: in
 
     kwargs = dict(model_cfg.kwargs or {})
 
-    if model_cfg.kind == "timm":
+    if (model_cfg.kind or "timm") == "timm":
         model_id = model_cfg.id
         if not model_id:
             msg = "timm models require an 'id' field"
@@ -64,7 +65,7 @@ def infer_default_image_size(model_cfg: ModelBuildConfig) -> int:
     if model_cfg.img_size:
         return int(model_cfg.img_size)
 
-    if model_cfg.kind == "timm" and model_cfg.id:
+    if (model_cfg.kind or "timm") == "timm" and model_cfg.id:
         try:
             default_cfg = timm.get_pretrained_cfg(model_cfg.id)
             input_size = default_cfg.input_size
@@ -89,7 +90,7 @@ def fingerprint(model_cfg: ModelBuildConfig, num_classes: int) -> dict[str, Any]
     """Stable identifier for a model topology."""
 
     fp = {
-        "kind": model_cfg.kind,
+        "kind": model_cfg.kind or "timm",
         "num_classes": int(num_classes),
         "pretrained": bool(model_cfg.pretrained),
         "img_size": model_cfg.img_size,
