@@ -247,7 +247,8 @@ def train_model(
             scheduler=scheduler,
             best_metric=best_metric,
             best_epoch=best_epoch,
-            extra={"val_loss": val_metrics["loss"], "train_loss": train_loss},
+            extra={"val_loss": val_metrics["loss"], "train_loss": train_loss,
+                   "class_to_idx": train_loader.dataset.class_to_idx},
             is_best=is_best,
         )
 

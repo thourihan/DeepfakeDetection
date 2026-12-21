@@ -1,6 +1,6 @@
 # Shared-engine refactor status
 
-PR #51 combines RepViT integration, a shared model factory, typed configuration,
+PR #51 is merged. It combined RepViT integration, a shared model factory, typed configuration,
 and UI initialization fixes. The previously uncommitted work is preserved in
 commit `8b00b39` and moves the shared loop into `orchestration/engine.py`, introduces
 typed transform configuration, and removes duplicate standalone trainers.
@@ -15,18 +15,16 @@ typed transform configuration, and removes duplicate standalone trainers.
 - Regression tests cover raw/wrapped checkpoints, missing/incompatible weights,
   CLI/UI guards, and optional real release-weight prediction and Grad-CAM checks.
 
-## Remaining merge gates
+## Remaining follow-ups
 
-Keep PR #51 in draft until these are addressed:
+The following work remains after the merge:
 
 - Resolve weight-download parity with main; evaluation metrics, validation-based
   thresholds, confusion matrices, ROC plots, and metrics.jsonl have been restored.
 - Repair auto-resume across timestamped run directories and explicit resume paths;
   verify optimizer, scheduler, and warmup behavior on resumption.
-- Verify saved training class ordering and UI labels remain consistent for custom
-  datasets. Shared image-size resolution and evaluation class-count checks are fixed.
-- Run CI on the final branch and review the complete refactor, including the
-  deleted trainer entrypoints and compatibility shim.
+- Verify saved training class mappings in legacy labeled evaluation. The image
+  service now resolves checkpoint class metadata and checks explicit UI labels.
 
 ## Local verification
 
@@ -92,3 +90,11 @@ These tests are included in CPU CI.
 Verification after the final fixes: 52 offline tests passed, three dataset-based
 accuracy tests were deselected, and Ruff and whitespace checks passed. The local
 spawn tests required process socket permissions outside the workspace sandbox.
+
+## Reusable image inference
+
+The public API is now deepfake_detection.InferenceService. Image CLI requests and
+the web UI both use its cached models, preprocessing, class mapping, predictions,
+and optional Grad-CAM. See [the service guide](inference-service.md) for usage.
+New training checkpoints include class_to_idx. Legacy/raw checkpoints need an
+explicit data.class_labels mapping, supplied in the release inference config.

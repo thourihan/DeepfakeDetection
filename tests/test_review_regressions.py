@@ -108,30 +108,11 @@ def test_validation_threshold_metrics_and_plots(tmp_path):
     assert json.loads((tmp_path / "metrics.jsonl").read_text()) == result
 
 
-def test_mixed_resolution_gradcam_panels(tmp_path, monkeypatch):
-    from PIL import Image
-    from torchvision import transforms
+def test_mixed_resolution_gradcam_panels(tmp_path):
+    import numpy as np
 
-    import web_ui
-    from orchestration.model_factory import ModelBuildConfig, build_model
-
-    model = build_model(ModelBuildConfig(id="resnet18", pretrained=False), 2).eval()
-    bundles = [
-        web_ui.ModelBundle(
-            str(size),
-            str(size),
-            model,
-            transforms.Compose(
-                [transforms.Resize((size, size)), transforms.ToTensor()]
-            ),
-            False,
-            torch.device("cpu"),
-            web_ui._resolve_cam_target(model),
-        )
-        for size in (64, 96)
-    ]
-    monkeypatch.setattr(web_ui, "MODEL_CACHE", bundles)
-    monkeypatch.setattr(web_ui, "EXPORT_DIR", tmp_path)
-    output, summary = web_ui.predict_and_visualize(Image.new("RGB", (128, 128), "red"))
-    assert output.shape == (192, 384, 3)
-    assert "64:" in summary and "96:" in summary
+    from deepfake_detection import InferenceResult, ModelPrediction
+    from deepfake_detection.visualization import render_comparison
+    predictions = tuple(ModelPrediction(str(size), str(size), 0, "fake", 0.8, (),
+                                        overlay=np.zeros((size, size, 3), dtype=np.uint8)) for size in (64, 96))
+    assert render_comparison(InferenceResult(predictions)).shape == (192, 384, 3)
