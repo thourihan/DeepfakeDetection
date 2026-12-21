@@ -8,7 +8,7 @@ Grad-CAM. Models stay loaded for the lifetime of the service instance.
 ## Python
 
 Run from the repository root after installing the dependencies and downloading
-the weights listed in the README:
+the weights listed in the README (or explicitly enable downloads as below):
 
 ```python
 from deepfake_detection import InferenceService
@@ -71,7 +71,8 @@ The image CLI prints one JSON object per image and explicitly exports result
 files. JSON contains class scores and export paths. Grad-CAM comparisons are
 saved as PNGs; score-only calls save JSON alone. Filenames are unique per export.
 
-The service itself does not create files, launch a UI, or require a dataset. It
+Prediction itself does not create files, launch a UI, or require a dataset.
+Initialization may explicitly download weights when download_missing=True. It
 imports neither Gradio nor the training engine. Score-only prediction also avoids
 importing the CAM library. The existing `data.root` config field is accepted for
 compatibility but no dataset is read during image prediction.
@@ -106,7 +107,7 @@ The supplied release inference config includes this mapping. Custom legacy
 checkpoints require the mapping actually used during their training. The service
 rejects missing, malformed, or conflicting labels instead of guessing fake/real.
 The labeled evaluation engine's saved-class-mapping verification and training
-resume/weight-download follow-ups remain separate work.
+resume follow-ups remain separate work.
 
 ## UI integration
 
@@ -115,3 +116,27 @@ predictions, renders comparison panels, and saves exports. It contains no model
 construction, preprocessing, classification, or Grad-CAM implementation. A future
 HTTP server or custom frontend can call the same service and render the returned
 arrays and metadata. No HTTP API is introduced by this extraction.
+
+## Optional release downloads
+
+Normal service construction is offline. To download missing compatible release
+weights at initialization:
+
+```python
+service = InferenceService.from_config("config/inference.yaml", download_missing=True)
+```
+
+The CLI/UI equivalent is `--download-weights`. To download or verify selected
+release files without constructing models, run `python download_weights.py`.
+Only the three known v0.3.0 binary, 224-pixel model configurations are mapped to
+release assets. Custom architectures/class counts require your trained weights. Release downloads
+also require the explicit fake/real labels from the supplied inference config.
+Existing inference checkpoints remain untouched. Downloads use pinned sizes and
+SHA-256 digests published for the release, and become visible only after
+verification. Failed downloads clean their temporary files. An explicit download
+command verifies existing release files and errors if they do not match.
+
+For labeled evaluation, `python inference.py --download-weights` downloads only
+missing compatible releases and leaves existing custom architectures or fine-tuned
+checkpoints alone. Release eligibility and checksum verification of existing files
+are reserved for the explicit `python download_weights.py` command.

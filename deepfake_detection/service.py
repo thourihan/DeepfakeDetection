@@ -1,6 +1,7 @@
 """Reusable image inference with cached models and optional Grad-CAM.
 
-This module has no UI dependency and performs no output-file writes.
+This module has no UI dependency. Prediction writes no output files; optional
+initialization downloads are explicitly enabled by download_missing=True.
 """
 
 from __future__ import annotations
@@ -17,11 +18,16 @@ from PIL import Image, ImageOps
 from torch import nn
 from torchvision import transforms
 
-from orchestration.config import load_config, merge_model_config
+from orchestration.config import load_config, merge_model_config, select_models
 from orchestration.config_schema import OrchestratorConfig
 from orchestration.model_factory import build_model, resolve_image_size
 from orchestration.runtime import load_inference_weights, require_weights_path
 from orchestration.transforms import build_transforms
+from orchestration.weights import (
+    artifact_for_model,
+    download_artifact,
+    validate_release_labels,
+)
 
 ImageInput = Image.Image | str | Path
 
@@ -79,20 +85,6 @@ class _LoadedModel:
     transform: transforms.Compose
     normalize: bool
     labels: dict[int, str]
-
-
-def _selection(names: Sequence[str], available: Sequence[str]) -> tuple[str, ...]:
-    if isinstance(names, str) or not names:
-        raise ValueError("models must be a nonempty sequence of model names")
-    names = tuple(names)
-    if any(not isinstance(name, str) or not name for name in names):
-        raise ValueError("models must contain nonempty string names")
-    if len(set(names)) != len(names):
-        raise ValueError("models contains duplicate names")
-    missing = set(names) - set(available)
-    if missing:
-        raise ValueError(f"Unknown or unloaded models: {', '.join(sorted(missing))}")
-    return names
 
 
 def _class_labels(metadata, configured, num_classes: int) -> dict[int, str]:
@@ -168,8 +160,9 @@ class InferenceService:
         *,
         models: Sequence[str] | None = None,
         device: str | None = None,
+        download_missing: bool = False,
     ):
-        names = _selection(
+        names = select_models(
             config.selection if models is None else models, tuple(config.models)
         )
         requested = torch.device(
@@ -191,6 +184,27 @@ class InferenceService:
             )
             for name in names
         }
+        if download_missing:
+            plan = []
+            for settings in resolved.values():
+                if not settings.inference.weights:
+                    require_weights_path(None)
+                path = Path(settings.inference.weights).expanduser()
+                if not path.is_file():
+                    validate_release_labels(config.data.class_labels)
+                    artifact = artifact_for_model(
+                        settings.model,
+                        settings.num_classes,
+                        resolve_image_size(
+                            settings.model,
+                            settings.training,
+                            settings.inference,
+                            config.data,
+                        ),
+                    )
+                    plan.append((path, artifact))
+            for path, artifact in plan:
+                download_artifact(path, artifact)
         paths = {
             name: require_weights_path(
                 Path(r.inference.weights) if r.inference.weights else None
@@ -231,8 +245,14 @@ class InferenceService:
         *,
         models: Sequence[str] | None = None,
         device: str | None = None,
+        download_missing: bool = False,
     ) -> InferenceService:
-        return cls(load_config(Path(path)), models=models, device=device)
+        return cls(
+            load_config(Path(path)),
+            models=models,
+            device=device,
+            download_missing=download_missing,
+        )
 
     @property
     def model_names(self) -> tuple[str, ...]:
@@ -252,7 +272,9 @@ class InferenceService:
         Overlays show the preprocessed crop, not the original uncropped image.
         """
         names = (
-            self.model_names if models is None else _selection(models, self.model_names)
+            self.model_names
+            if models is None
+            else select_models(models, self.model_names)
         )
         source = str(image) if isinstance(image, (str, Path)) else None
         if isinstance(image, (str, Path)):

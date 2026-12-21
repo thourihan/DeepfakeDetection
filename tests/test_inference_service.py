@@ -255,7 +255,7 @@ def test_interfaces_keep_their_own_service(tmp_path, monkeypatch):
     import web_ui
     from deepfake_detection import InferenceResult, ModelPrediction
 
-    def create(path):
+    def create(path, **kwargs):
         result = InferenceResult(
             (
                 ModelPrediction(

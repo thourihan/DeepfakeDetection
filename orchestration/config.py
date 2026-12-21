@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -128,3 +129,17 @@ def merge_model_config(
         output_dir=output_dir,
         num_classes=data_cfg.num_classes,
     )
+
+
+def select_models(names: Sequence[str], available: Sequence[str]) -> tuple[str, ...]:
+    if isinstance(names, str) or not names:
+        raise ValueError("models must be a nonempty sequence of model names")
+    names = tuple(names)
+    if any(not isinstance(name, str) or not name for name in names):
+        raise ValueError("models must contain nonempty string names")
+    if len(set(names)) != len(names):
+        raise ValueError("models contains duplicate names")
+    missing = set(names) - set(available)
+    if missing:
+        raise ValueError(f"Unknown or unloaded models: {', '.join(sorted(missing))}")
+    return names

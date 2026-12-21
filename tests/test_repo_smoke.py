@@ -3,7 +3,8 @@
 
 from __future__ import annotations
 
-import compileall
+import ast
+import os
 import pathlib
 
 
@@ -18,5 +19,10 @@ def test_smoke_repo_has_core_files() -> None:
 
 def test_smoke_python_files_parse() -> None:
     """Compile all .py files to catch syntax errors without importing packages."""
-    ok = compileall.compile_dir(".", force=False, quiet=1)
-    assert ok
+    excluded = {".git", ".venv", "venv", "data", "runs", "outputs", "__pycache__"}
+    for directory, subdirs, files in os.walk("."):
+        subdirs[:] = [name for name in subdirs if name not in excluded]
+        for name in files:
+            if name.endswith(".py"):
+                path = pathlib.Path(directory) / name
+                ast.parse(path.read_bytes(), filename=str(path))

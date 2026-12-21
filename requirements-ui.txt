@@ -1,0 +1,4 @@
+-r requirements-inference.txt
+gradio==5.49.1
+fastapi==0.119.0
+httpx==0.28.1
