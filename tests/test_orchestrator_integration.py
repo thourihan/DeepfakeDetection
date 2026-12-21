@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-pytest.importorskip("torch")
+torch = pytest.importorskip("torch")
 pytest.importorskip("PIL")
 import PIL.Image  # noqa: E402
 
@@ -87,6 +87,8 @@ def test_orchestrator_train_then_infer(tmp_path: Path) -> None:
     training_dir = _latest_run_dir(model_root)
     best_ckpt = training_dir / "checkpoints" / "best.ckpt"
     assert best_ckpt.exists(), "training did not persist a best checkpoint"
+    saved = torch.load(best_ckpt, weights_only=True)
+    assert saved["class_to_idx"] == {"fake": 0, "real": 1}
 
     # Run inference using the freshly produced checkpoint.
     _write_config(

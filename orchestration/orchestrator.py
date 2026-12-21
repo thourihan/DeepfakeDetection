@@ -4,116 +4,20 @@ from __future__ import annotations
 
 import argparse
 import json
-from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
-from typing import Any
 
 import torch
-import yaml
 from rich.console import Console
 
-from .config_schema import (
-    DefaultsConfig,
-    InferenceConfig,
-    ModelConfig,
-    OrchestratorConfig,
-    TrainingConfig,
-)
-from .engine import EngineConfig, run_inference, train_model
-from .model_factory import ModelBuildConfig, fingerprint
+# Re-export the existing config API for callers of earlier releases.
+from .config import ResolvedModelConfig as ResolvedModelConfig
+from .config import load_config as load_config
+from .config import merge_model_config as merge_model_config
+from .engine import run_inference, train_model
 from .runtime import RunContext
-from .transforms import TransformSplitConfig
 
 console = Console()
-
-
-# ---------------------------------------------------------------------------
-# Resolved config (internal intermediate between schema and engine)
-# ---------------------------------------------------------------------------
-
-
-@dataclass
-class ResolvedModelConfig:
-    name: str
-    model: ModelBuildConfig
-    training: TrainingConfig
-    inference: InferenceConfig
-    transforms: TransformSplitConfig
-    output_dir: Path
-    num_classes: int
-
-    @property
-    def model_fingerprint(self) -> dict[str, Any]:
-        return fingerprint(self.model, self.num_classes)
-
-    def to_engine_config(self) -> EngineConfig:
-        return EngineConfig(
-            name=self.name,
-            model=self.model,
-            training=self.training,
-            inference=self.inference,
-            transforms=self.transforms,
-            num_classes=self.num_classes,
-            model_fingerprint=self.model_fingerprint,
-        )
-
-
-# ---------------------------------------------------------------------------
-# Config loading
-# ---------------------------------------------------------------------------
-
-
-def load_config(path: Path) -> OrchestratorConfig:
-    with path.open("r", encoding="utf-8") as handle:
-        raw = yaml.safe_load(handle)
-    return OrchestratorConfig(**raw)
-
-
-# ---------------------------------------------------------------------------
-# Config merging: defaults → per-model overrides
-# ---------------------------------------------------------------------------
-
-
-def merge_model_config(
-    name: str, *, cfg: ModelConfig, defaults: DefaultsConfig | None, data_cfg: Any
-) -> ResolvedModelConfig:
-
-    def _clean(config_obj: Any) -> dict[str, Any]:
-        if hasattr(config_obj, "model_dump"):
-            return config_obj.model_dump(exclude_unset=True)
-        return {k: v for k, v in asdict(config_obj).items() if v is not None}
-
-    # Model build config: defaults then per-model overrides
-    model_defaults = _clean(defaults.model) if defaults and defaults.model else {}
-    merged_model = ModelBuildConfig(**{"kind": "timm", **model_defaults, **_clean(cfg.model)})
-
-    # Training config
-    training_defaults = defaults.training.model_dump(exclude_unset=True) if defaults and defaults.training else {}
-    training_cfg = TrainingConfig(
-        **{**training_defaults, **(cfg.training.model_dump(exclude_unset=True) if cfg.training else {})}
-    )
-
-    # Inference config
-    inference_defaults = defaults.inference.model_dump(exclude_unset=True) if defaults and defaults.inference else {}
-    inference_cfg = InferenceConfig(
-        **{**inference_defaults, **(cfg.inference.model_dump(exclude_unset=True) if cfg.inference else {})}
-    )
-
-    # Transform config: typed deep merge (per-split, per-flag)
-    base_transforms = defaults.transforms if defaults and defaults.transforms else TransformSplitConfig()
-    transforms = base_transforms.merge_over(cfg.transforms) if cfg.transforms else base_transforms
-
-    output_dir = Path(cfg.output_dir or f"runs/{name}")
-    return ResolvedModelConfig(
-        name=name,
-        model=merged_model,
-        training=training_cfg,
-        inference=inference_cfg,
-        transforms=transforms,
-        output_dir=output_dir,
-        num_classes=data_cfg.num_classes,
-    )
 
 
 # ---------------------------------------------------------------------------

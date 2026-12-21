@@ -25,11 +25,14 @@ def require_weights_path(path: Path | None) -> Path:
     return path
 
 
-def load_inference_weights(model: torch.nn.Module, path: Path | None) -> None:
-    """Load a raw state dict or a training checkpoint with exact key/shape matching."""
+def load_inference_weights(model: torch.nn.Module, path: Path | None) -> dict[str, int] | None:
+    """Load exact model parameters and return optional training class_to_idx metadata."""
     path = require_weights_path(path)
     state = torch.load(path, map_location="cpu", weights_only=True)
+    class_to_idx = None
     if isinstance(state, Mapping):
+        if "model" in state or "state_dict" in state:
+            class_to_idx = state.get("class_to_idx")
         if "model" in state:
             state = state["model"]
         elif "state_dict" in state:
@@ -44,6 +47,7 @@ def load_inference_weights(model: torch.nn.Module, path: Path | None) -> None:
             "Use the matching architecture and number of classes. "
             f"Details: {exc}"
         ) from exc
+    return class_to_idx
 
 
 @dataclass

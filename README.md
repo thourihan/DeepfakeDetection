@@ -59,6 +59,30 @@ FasterViT: real (98.55% confidence)
   </tr>
 </table>
 
+## Run inference on an image
+
+After installing dependencies and downloading the configured release weights:
+
+```bash
+python inference.py --image docs/images/donald-trump-real.jpg
+python inference.py --image docs/images/donald-trump-real.jpg --models efficientformerv2_s1 efficientnet_b3
+```
+
+Use the same cached inference service directly from Python:
+
+```python
+from deepfake_detection import InferenceService
+
+service = InferenceService.from_config("config/inference.yaml")
+result = service.predict("docs/images/donald-trump-real.jpg")
+print(result.to_dict())
+```
+
+The service supports one or many models, model subsets, image streams, class
+scores, and optional Grad-CAM. The web UI uses this same service. See the
+[inference service guide](docs/inference-service.md) for result types, exports,
+class labels, and examples without Gradio or a dataset.
+
 ## Installation
 To set up the project, follow these steps:
 1. **Clone the repository.**
@@ -70,10 +94,10 @@ To set up the project, follow these steps:
 
 ## Orchestrating runs (training & inference)
 
-There are three main entrypoints, all routed through `orchestrator.py` and driven by YAML configs under `config/`:
+Image prediction and the UI share `InferenceService`. Training and labeled dataset evaluation use the orchestrator. All three entrypoints read YAML configs under `config/`:
 
 - **`train.py`**: trains the models listed under `models:` in `config/train.yaml` (or a custom config).
-- **`inference.py`**: runs batch evaluation using `config/inference.yaml`, logging metrics, plots, and confusion matrices.
+- **`inference.py`**: predicts images with `--image`; without it, runs batch evaluation using `config/inference.yaml`, logging metrics, plots, and confusion matrices.
 - **`web_ui.py`**: launches a browser-based Gradio UI for single-image inference and Grad-CAM overlays, using the same config and `selection` as the orchestrator.
 
 ### Commands

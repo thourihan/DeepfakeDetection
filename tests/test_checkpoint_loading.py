@@ -92,7 +92,7 @@ def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
     def unexpected_build(*args, **kwargs):
         pytest.fail("Model was built without trained weights")
 
-    monkeypatch.setattr(web_ui, "build_model", unexpected_build)
+    monkeypatch.setattr("deepfake_detection.service.build_model", unexpected_build)
     with pytest.raises(ValueError, match="requires trained weights"):
         web_ui.initialize_from_config(path)
 
@@ -156,4 +156,4 @@ def test_ui_loads_released_default_and_generates_gradcam(tmp_path, monkeypatch):
         overlay, summary = web_ui.predict_and_visualize(image.convert("RGB"))
     assert overlay.ndim == 3 and overlay.shape[-1] == 3
     assert "efficientformerv2_s1" in summary
-    assert list(tmp_path.glob("cam_*.png"))
+    assert list(tmp_path.glob("prediction_*.png"))

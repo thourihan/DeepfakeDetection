@@ -5,6 +5,8 @@ data:
   root: data/deepfake_dataset_sample
   test_split: test
   num_classes: 2
+  # Released raw state dictionaries do not contain class metadata.
+  class_labels: {"0": fake, "1": real}
   img_size: 224
 
 defaults:
