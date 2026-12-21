@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import random
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import torch
 
 
@@ -89,4 +92,51 @@ class CheckpointManager:
         return state
 
 
-__all__ = ["RunContext", "CheckpointManager"]
+# ---------------------------------------------------------------------------
+# Utilities (formerly in train_env.py — kept here so callers have one import)
+# ---------------------------------------------------------------------------
+
+
+def apply_seed(seed: int | None) -> None:
+    """Seed Python, NumPy, and PyTorch for reproducibility."""
+    if seed is None:
+        return
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
+def require_num_classes(
+    dataset: Any,
+    expected: int,
+    *,
+    split: str,
+    dataset_root: Path | str | None = None,
+) -> None:
+    """Raise if an ImageFolder-style dataset exposes the wrong number of classes."""
+    if expected <= 0:
+        raise ValueError("expected number of classes must be positive")
+
+    classes: Sequence[Any] | None = getattr(dataset, "classes", None)
+    if classes is None:
+        return
+
+    actual = len(classes)
+    if actual == expected:
+        return
+
+    preview = ", ".join(str(n) for n in classes[: min(5, actual)])
+    if actual > 5:
+        preview += ", …"
+    root_hint = f" at {Path(dataset_root)}" if dataset_root is not None else ""
+    raise ValueError(
+        f"Class count mismatch for split '{split}'{root_hint}: "
+        f"dataset exposes {actual} classes ({preview}) but config expects {expected}. "
+        "Update config.data.num_classes to match the dataset."
+    )
+
+
+__all__ = ["RunContext", "CheckpointManager", "apply_seed", "require_num_classes"]

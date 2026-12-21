@@ -1,0 +1,73 @@
+# Smoke / fast-validation config.
+#
+# Designed to verify the full train → checkpoint → inference pipeline for all
+# four production models in under 10 minutes on a single GPU (4070/4090).
+#
+# Strategy:
+#   - pretrained=true so the head converges quickly even with 2 epochs
+#   - small batch to keep VRAM under 8 GB (safe for a 4070 12 GB)
+#   - early_stop_patience=2 so a well-converging run exits after 2 epochs
+#   - warmup_epochs=1 exercises the new warmup code path on all models
+
+seed: 42
+device: cuda
+
+data:
+  root: data/deepfake_dataset_sample
+  train_split: train
+  val_split: val
+  test_split: test
+  num_classes: 2
+  img_size: 224
+
+defaults:
+  model:
+    kind: timm
+    pretrained: true
+  training:
+    epochs: 3
+    batch_size: 32
+    num_workers: 4
+    lr: 1.0e-4
+    weight_decay: 5.0e-2
+    early_stop_patience: 2
+    warmup_epochs: 1
+  inference:
+    batch_size: 32
+    num_workers: 4
+  transforms:
+    train:
+      random_resized_crop: true
+      random_flip: true
+      color_jitter: false
+    eval:
+      center_crop: true
+
+models:
+  repvit_m1:
+    model:
+      id: repvit_m1.dist_in1k
+
+  efficientformerv2_s1:
+    model:
+      id: efficientformerv2_s1
+
+  faster_vit_2_224:
+    model:
+      kind: import
+      builder: orchestration.model_registry:build_fastervit
+      kwargs:
+        model_name: faster_vit_2_224
+        pretrained: true
+    training:
+      warmup_epochs: 0   # FasterViT warmup is slower; skip for smoke test
+
+  efficientnet_b3:
+    model:
+      id: efficientnet_b3
+
+selection:
+  - repvit_m1
+  - efficientformerv2_s1
+  - faster_vit_2_224
+  - efficientnet_b3

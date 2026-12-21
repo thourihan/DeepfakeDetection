@@ -25,7 +25,7 @@ from torchvision import transforms
 
 from orchestration.model_factory import build_model
 from orchestration.orchestrator import load_config, merge_model_config
-from trainers.imagefolder_classifier import build_transforms
+from orchestration.transforms import build_transforms
 
 # ---------------------------------------------------------------------------
 # Config
@@ -159,10 +159,8 @@ def initialize_from_config(config_path: Path) -> None:
             data_cfg=cfg.data,
         )
 
-        # Build eval transform from the resolved per-model toggles.
-        eval_toggles: dict[str, Any] = (resolved.transforms or {}).get("eval") or {}
         image_size = resolved.inference.img_size or cfg.data.img_size
-        transform = build_transforms(image_size, eval_toggles, train=False)
+        transform = build_transforms(image_size, resolved.transforms.eval, train=False)
         normalize = _detect_normalization(transform)
 
         weights_path = _resolve_weights_path(resolved.inference.weights)

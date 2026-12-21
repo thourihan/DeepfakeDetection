@@ -14,11 +14,17 @@ import yaml
 from rich.console import Console
 
 from .config_schema import DefaultsConfig, InferenceConfig, ModelConfig, OrchestratorConfig, TrainingConfig
+from .engine import EngineConfig, run_inference, train_model
 from .model_factory import ModelBuildConfig, fingerprint
 from .runtime import RunContext
-from trainers.imagefolder_classifier import ModelRunConfig, run_inference, train_model
+from .transforms import TransformSplitConfig
 
 console = Console()
+
+
+# ---------------------------------------------------------------------------
+# Resolved config (internal intermediate between schema and engine)
+# ---------------------------------------------------------------------------
 
 
 @dataclass
@@ -27,7 +33,7 @@ class ResolvedModelConfig:
     model: ModelBuildConfig
     training: TrainingConfig
     inference: InferenceConfig
-    transforms: dict[str, Any]
+    transforms: TransformSplitConfig
     output_dir: Path
     num_classes: int
 
@@ -35,8 +41,8 @@ class ResolvedModelConfig:
     def model_fingerprint(self) -> dict[str, Any]:
         return fingerprint(self.model, self.num_classes)
 
-    def to_runner(self) -> ModelRunConfig:
-        return ModelRunConfig(
+    def to_engine_config(self) -> EngineConfig:
+        return EngineConfig(
             name=self.name,
             model=self.model,
             training=self.training,
@@ -47,43 +53,52 @@ class ResolvedModelConfig:
         )
 
 
+# ---------------------------------------------------------------------------
+# Config loading
+# ---------------------------------------------------------------------------
+
+
 def load_config(path: Path) -> OrchestratorConfig:
     with path.open("r", encoding="utf-8") as handle:
         raw = yaml.safe_load(handle)
     return OrchestratorConfig(**raw)
 
 
+# ---------------------------------------------------------------------------
+# Config merging: defaults → per-model overrides
+# ---------------------------------------------------------------------------
+
+
 def merge_model_config(
     name: str, *, cfg: ModelConfig, defaults: DefaultsConfig | None, data_cfg: Any
 ) -> ResolvedModelConfig:
-    def _clean_config_dict(config_obj: Any) -> dict[str, Any]:
-        raw = asdict(config_obj) if not hasattr(config_obj, "model_dump") else config_obj.model_dump(exclude_unset=True)
-        return {key: value for key, value in raw.items() if value is not None}
 
-    model_defaults = _clean_config_dict(defaults.model) if defaults and defaults.model else {}
-    merged_model = ModelBuildConfig(**{**model_defaults, **_clean_config_dict(cfg.model)})
+    def _clean(config_obj: Any) -> dict[str, Any]:
+        if hasattr(config_obj, "model_dump"):
+            return config_obj.model_dump(exclude_unset=True)
+        return {k: v for k, v in asdict(config_obj).items() if v is not None}
 
-    training_defaults = (
-        defaults.training.model_dump(exclude_unset=True) if defaults and defaults.training else {}
-    )
+    # Model build config: defaults then per-model overrides
+    model_defaults = _clean(defaults.model) if defaults and defaults.model else {}
+    merged_model = ModelBuildConfig(**{**model_defaults, **_clean(cfg.model)})
+
+    # Training config
+    training_defaults = defaults.training.model_dump(exclude_unset=True) if defaults and defaults.training else {}
     training_cfg = TrainingConfig(
         **{**training_defaults, **(cfg.training.model_dump(exclude_unset=True) if cfg.training else {})}
     )
 
-    inference_defaults = (
-        defaults.inference.model_dump(exclude_unset=True) if defaults and defaults.inference else {}
-    )
+    # Inference config
+    inference_defaults = defaults.inference.model_dump(exclude_unset=True) if defaults and defaults.inference else {}
     inference_cfg = InferenceConfig(
         **{**inference_defaults, **(cfg.inference.model_dump(exclude_unset=True) if cfg.inference else {})}
     )
 
-    transforms = dict(defaults.transforms or {}) if defaults and defaults.transforms else {}
-    if cfg.transforms:
-        transforms.update(cfg.transforms)
+    # Transform config: typed deep merge (per-split, per-flag)
+    base_transforms = defaults.transforms if defaults and defaults.transforms else TransformSplitConfig()
+    transforms = base_transforms.merge_over(cfg.transforms) if cfg.transforms else base_transforms
 
     output_dir = Path(cfg.output_dir or f"runs/{name}")
-    num_classes = data_cfg.num_classes
-
     return ResolvedModelConfig(
         name=name,
         model=merged_model,
@@ -91,8 +106,13 @@ def merge_model_config(
         inference=inference_cfg,
         transforms=transforms,
         output_dir=output_dir,
-        num_classes=num_classes,
+        num_classes=data_cfg.num_classes,
     )
+
+
+# ---------------------------------------------------------------------------
+# Run context creation
+# ---------------------------------------------------------------------------
 
 
 def create_run_context(model_cfg: ResolvedModelConfig, device: torch.device, seed: int | None) -> RunContext:
@@ -103,16 +123,18 @@ def create_run_context(model_cfg: ResolvedModelConfig, device: torch.device, see
     plots_dir = run_dir / "plots"
     for path in (run_dir, checkpoints_dir, logs_dir, plots_dir):
         path.mkdir(parents=True, exist_ok=True)
+
     snapshot = {
         "model": model_cfg.name,
         "model_cfg": model_cfg.model.__dict__,
         "training": model_cfg.training.model_dump(),
         "inference": model_cfg.inference.model_dump(),
-        "transforms": model_cfg.transforms,
+        "transforms": model_cfg.transforms.model_dump(),
         "num_classes": model_cfg.num_classes,
     }
     with (run_dir / "config_snapshot.json").open("w", encoding="utf-8") as handle:
         json.dump(snapshot, handle, indent=2)
+
     return RunContext(
         model_name=model_cfg.name,
         run_dir=run_dir,
@@ -122,6 +144,11 @@ def create_run_context(model_cfg: ResolvedModelConfig, device: torch.device, see
         device=device,
         seed=seed,
     )
+
+
+# ---------------------------------------------------------------------------
+# Main dispatch
+# ---------------------------------------------------------------------------
 
 
 def orchestrate(config_path: Path, *, mode: str) -> None:
@@ -136,18 +163,18 @@ def orchestrate(config_path: Path, *, mode: str) -> None:
     for name in cfg.selection:
         resolved = merge_model_config(name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data)
         run_context = create_run_context(resolved, device, cfg.seed)
-        runner_cfg = resolved.to_runner()
+        engine_cfg = resolved.to_engine_config()
 
         if mode == "training":
             console.rule(f"[bold]Training {name}")
-            metrics = train_model(run_context=run_context, data_cfg=cfg.data, model_cfg=runner_cfg)
+            metrics = train_model(run_context=run_context, data_cfg=cfg.data, model_cfg=engine_cfg)
         elif mode == "inference":
             console.rule(f"[bold]Inference {name}")
-            weights = Path(runner_cfg.inference.weights).expanduser() if runner_cfg.inference.weights else None
+            weights = Path(engine_cfg.inference.weights).expanduser() if engine_cfg.inference.weights else None
             metrics = run_inference(
                 run_context=run_context,
                 data_cfg=cfg.data,
-                model_cfg=runner_cfg,
+                model_cfg=engine_cfg,
                 weights_path=weights,
             )
         else:

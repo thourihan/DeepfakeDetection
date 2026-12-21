@@ -5,6 +5,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .model_factory import ModelBuildConfig
+from .transforms import TransformSplitConfig
 
 
 class DataConfig(BaseModel):
@@ -31,6 +32,9 @@ class TrainingConfig(BaseModel):
     resume: str | bool | None = None
     accum_steps: int | None = None
     early_stop_patience: int | None = None
+    # Head-only warmup: freeze all params except the classifier head, train for
+    # this many epochs at lr, then unfreeze and continue.  Set to 0 to skip.
+    warmup_epochs: int = 0
 
 
 class InferenceConfig(BaseModel):
@@ -49,7 +53,14 @@ class DefaultsConfig(BaseModel):
     model: ModelBuildConfig | None = None
     training: TrainingConfig | None = None
     inference: InferenceConfig | None = None
-    transforms: dict[str, Any] | None = None
+    transforms: TransformSplitConfig | None = None
+
+    @field_validator("transforms", mode="before")
+    @classmethod
+    def _coerce_transforms(cls, v: Any) -> Any:
+        if isinstance(v, dict):
+            return TransformSplitConfig.from_dict(v)
+        return v
 
 
 class ModelConfig(BaseModel):
@@ -57,11 +68,18 @@ class ModelConfig(BaseModel):
 
     model: ModelBuildConfig
     output_dir: str | None = None
-    transforms: dict[str, Any] | None = None
+    transforms: TransformSplitConfig | None = None
     training: TrainingConfig | None = None
     inference: InferenceConfig | None = None
     display_name: str | None = None
     label: str | None = None
+
+    @field_validator("transforms", mode="before")
+    @classmethod
+    def _coerce_transforms(cls, v: Any) -> Any:
+        if isinstance(v, dict):
+            return TransformSplitConfig.from_dict(v)
+        return v
 
 
 class OrchestratorConfig(BaseModel):
