@@ -103,3 +103,9 @@ def test_orchestrator_train_then_infer(tmp_path: Path) -> None:
     metrics = json.loads(metrics_path.read_text())
     assert "accuracy" in metrics and 0.0 <= metrics["accuracy"] <= 1.0
     assert metrics.get("split") == "test"
+
+    assert "threshold" in metrics and "roc_auc" in metrics
+    assert len(metrics["confusion_matrix"]) == 2
+    assert (inference_dir / "plots" / "confusion_matrix.png").is_file()
+    assert (inference_dir / "plots" / "roc_curve.png").is_file()
+    assert (inference_dir / "logs" / "metrics.jsonl").is_file()

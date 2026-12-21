@@ -29,7 +29,7 @@ class ModelBuildConfig:
     kwargs: dict[str, Any] | None = None
 
 
-def build_model(model_cfg: ModelBuildConfig, num_classes: int) -> nn.Module:
+def build_model(model_cfg: ModelBuildConfig, num_classes: int, *, image_size: int | None = None) -> nn.Module:
     """Instantiate a model using a shared codepath for train/inference."""
 
     kwargs = dict(model_cfg.kwargs or {})
@@ -39,6 +39,8 @@ def build_model(model_cfg: ModelBuildConfig, num_classes: int) -> nn.Module:
         if not model_id:
             msg = "timm models require an 'id' field"
             raise ValueError(msg)
+        if model_id.startswith("efficientformerv2"):
+            kwargs["img_size"] = image_size or model_cfg.img_size or kwargs.get("img_size", 224)
         return timm.create_model(
             model_id,
             pretrained=bool(model_cfg.pretrained),
@@ -65,12 +67,22 @@ def infer_default_image_size(model_cfg: ModelBuildConfig) -> int:
     if model_cfg.kind == "timm" and model_cfg.id:
         try:
             default_cfg = timm.get_pretrained_cfg(model_cfg.id)
-            input_size = default_cfg.get("input_size")
+            input_size = default_cfg.input_size
             if input_size and len(input_size) >= 2:
                 return int(input_size[-1])
         except Exception:
             pass
     return 224
+
+
+def resolve_image_size(model_cfg: ModelBuildConfig, training: Any, inference: Any, data: Any, *, train: bool = False) -> int:
+    """Shared precedence: phase override, training, model, data, model default."""
+    return int(
+        (None if train else inference.img_size)
+        or training.img_size or model_cfg.img_size
+        or (model_cfg.kwargs or {}).get("img_size")
+        or data.img_size or infer_default_image_size(model_cfg)
+    )
 
 
 def fingerprint(model_cfg: ModelBuildConfig, num_classes: int) -> dict[str, Any]:

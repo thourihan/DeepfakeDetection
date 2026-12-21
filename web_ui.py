@@ -22,7 +22,7 @@ from pytorch_grad_cam.utils.model_targets import ClassifierOutputTarget
 from torch import nn
 from torchvision import transforms
 
-from orchestration.model_factory import build_model
+from orchestration.model_factory import build_model, resolve_image_size
 from orchestration.orchestrator import load_config, merge_model_config
 from orchestration.runtime import load_inference_weights, require_weights_path
 from orchestration.transforms import build_transforms
@@ -159,13 +159,13 @@ def initialize_from_config(config_path: Path) -> None:
             data_cfg=cfg.data,
         )
 
-        image_size = resolved.inference.img_size or cfg.data.img_size
+        image_size = resolve_image_size(resolved.model, resolved.training, resolved.inference, cfg.data)
         transform = build_transforms(image_size, resolved.transforms.eval, train=False)
         normalize = _detect_normalization(transform)
 
         weights_path = require_weights_path(_resolve_weights_path(resolved.inference.weights))
 
-        model = build_model(resolved.model, resolved.num_classes)
+        model = build_model(resolved.model, resolved.num_classes, image_size=image_size)
         load_inference_weights(model, weights_path)
         model = model.to(DEVICE)
         model.eval()
@@ -242,6 +242,10 @@ def predict_and_visualize(image: Image.Image) -> tuple[np.ndarray, str]:
     if not panels:
         raise RuntimeError("No models available for inference.")
 
+    height = max(panel.shape[0] for panel in panels)
+    panels = [np.asarray(Image.fromarray(panel).resize(
+        (round(panel.shape[1] * height / panel.shape[0]), height), Image.Resampling.BICUBIC
+    )) if panel.shape[0] != height else panel for panel in panels]
     side_by_side = np.concatenate(panels, axis=1)
 
     EXPORT_DIR.mkdir(parents=True, exist_ok=True)

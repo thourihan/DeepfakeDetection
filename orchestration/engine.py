@@ -28,11 +28,12 @@ from torch import nn, optim
 from torch.utils.data import DataLoader
 from torchvision import datasets
 
-from .model_factory import ModelBuildConfig, build_model, infer_default_image_size
+from .model_factory import ModelBuildConfig, build_model, resolve_image_size
 from .runtime import (
     CheckpointManager,
     RunContext,
     load_inference_weights,
+    require_num_classes,
     require_weights_path,
 )
 from .transforms import TransformConfig, TransformSplitConfig, build_transforms
@@ -141,7 +142,7 @@ def train_model(
     device = run_context.device
     use_cuda = device.type == "cuda"
     training_cfg = model_cfg.training
-    image_size = training_cfg.img_size or infer_default_image_size(model_cfg.model)
+    image_size = resolve_image_size(model_cfg.model, training_cfg, model_cfg.inference, data_cfg, train=True)
     early_stop_patience: int | None = getattr(training_cfg, "early_stop_patience", None)
     warmup_epochs: int = getattr(training_cfg, "warmup_epochs", 0)
 
@@ -156,7 +157,7 @@ def train_model(
         num_classes=model_cfg.num_classes,
     )
 
-    model = build_model(model_cfg.model, model_cfg.num_classes)
+    model = build_model(model_cfg.model, model_cfg.num_classes, image_size=image_size)
     if use_cuda:
         model = model.to(memory_format=torch.channels_last)
     model = model.to(device)
@@ -350,19 +351,16 @@ def run_inference(
 ) -> dict[str, Any]:
     weights_path = require_weights_path(weights_path)
     device = run_context.device
-    image_size = (
-        model_cfg.inference.img_size
-        or model_cfg.training.img_size
-        or infer_default_image_size(model_cfg.model)
-    )
+    image_size = resolve_image_size(model_cfg.model, model_cfg.training, model_cfg.inference, data_cfg)
     eval_tf = build_transforms(image_size, model_cfg.transforms.eval, train=False)
 
     split = model_cfg.inference.split or data_cfg.test_split
     dataset = datasets.ImageFolder(Path(data_cfg.root) / split, transform=eval_tf)
+    require_num_classes(dataset, model_cfg.num_classes, split=split)
     if len(dataset) == 0:
         raise FileNotFoundError(f"No images found under {dataset.root}")
 
-    num_workers = model_cfg.inference.num_workers or model_cfg.training.num_workers
+    num_workers = model_cfg.inference.num_workers if model_cfg.inference.num_workers is not None else model_cfg.training.num_workers
     loader = DataLoader(
         dataset,
         batch_size=model_cfg.inference.batch_size or model_cfg.training.batch_size,
@@ -372,26 +370,20 @@ def run_inference(
         persistent_workers=num_workers > 0,
     )
 
-    model = build_model(model_cfg.model, model_cfg.num_classes).to(device)
+    model = build_model(model_cfg.model, model_cfg.num_classes, image_size=image_size).to(device)
     load_inference_weights(model, weights_path)
 
-    model.eval()
-    correct = 0
-    total = 0
-    with torch.inference_mode():
-        for images, targets in loader:
-            images = images.to(device, non_blocking=True)
-            targets = targets.to(device, non_blocking=True)
-            logits = model(images)
-            preds = logits.argmax(dim=1)
-            correct += (preds == targets).sum().item()
-            total += targets.size(0)
+    from .evaluation import evaluate_classifier
 
-    accuracy = correct / max(total, 1)
-    console.print(
-        f"[bold]{model_cfg.name}[/] split={split} samples={total} accuracy={accuracy:.4f}"
-    )
-    return {"accuracy": accuracy, "split": split}
+    val_path = Path(data_cfg.root).expanduser() / data_cfg.val_split
+    validation = None
+    if model_cfg.num_classes == 2 and val_path.is_dir() and split != data_cfg.val_split:
+        validation = datasets.ImageFolder(val_path, transform=eval_tf)
+        require_num_classes(validation, model_cfg.num_classes, split=data_cfg.val_split)
+        if validation.class_to_idx != dataset.class_to_idx:
+            raise ValueError("Validation and evaluation class mappings differ")
+    val_loader = DataLoader(validation, batch_size=loader.batch_size, num_workers=num_workers) if validation else None
+    return evaluate_classifier(model, loader, val_loader, device, run_context, model_cfg.name, split)
 
 
 __all__ = ["EngineConfig", "build_dataloaders", "train_model", "run_inference"]

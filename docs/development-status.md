@@ -19,12 +19,12 @@ typed transform configuration, and removes duplicate standalone trainers.
 
 Keep PR #51 in draft until these are addressed:
 
-- Restore or explicitly resolve evaluation feature parity with main: ROC-AUC,
-  validation-based thresholds, confusion matrices, ROC plots, and weight downloads.
+- Resolve weight-download parity with main; evaluation metrics, validation-based
+  thresholds, confusion matrices, ROC plots, and metrics.jsonl have been restored.
 - Repair auto-resume across timestamped run directories and explicit resume paths;
   verify optimizer, scheduler, and warmup behavior on resumption.
-- Make UI/training/evaluation image-size resolution consistent for custom configs,
-  and verify dataset class ordering and class labels remain consistent.
+- Verify saved training class ordering and UI labels remain consistent for custom
+  datasets. Shared image-size resolution and evaluation class-count checks are fixed.
 - Run CI on the final branch and review the complete refactor, including the
   deleted trainer entrypoints and compatibility shim.
 
@@ -52,3 +52,23 @@ model/UI dependencies:
   accuracy tests intentionally deselected to avoid downloading pretrained weights
   and running training experiments during checkpoint stabilization.
 - Ruff, `git diff --check`, and `pip check`: passed.
+
+## Independent review fixes
+
+All five findings from review 6449202438 are addressed:
+
+- Pass resolved image sizes into resolution-dependent EfficientFormerV2 models.
+- Share image-size precedence across training, evaluation, and UI: phase-specific
+  override, training override, model setting, data setting, model default.
+- Reject evaluation and calibration splits with the wrong class count; reject
+  inconsistent validation/evaluation class mappings.
+- Restore validation-selected binary thresholds, ROC-AUC, confusion matrices,
+  ROC/confusion plots, and metrics.jsonl. Validation thresholds are not fitted on
+  the evaluation split when it is itself the configured validation split.
+- Resize completed CAM panels to a common display height without changing model
+  inputs, allowing mixed-resolution models in one UI result.
+
+Regression coverage is in tests/test_review_regressions.py and runs in CPU CI.
+
+After these fixes, the complete offline suite passed: 45 tests passed and three
+dataset-based accuracy tests were deselected. Ruff and whitespace checks passed.
