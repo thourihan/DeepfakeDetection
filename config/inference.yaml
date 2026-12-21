@@ -2,54 +2,52 @@ seed: 1
 device: cuda
 
 data:
-  root: data/mini_deepfake_dataset
+  root: data/deepfake_dataset_sample
   test_split: test
-  val_split: val
   num_classes: 2
   img_size: 224
 
+defaults:
+  model:
+    kind: timm
+    pretrained: false
+  training:
+    batch_size: 64
+    num_workers: 4
+  inference:
+    img_size: 224
+    batch_size: 64
+    num_workers: 4
+  transforms:
+    eval:
+      resize: true
+      center_crop: true
+
 models:
-  efficientnet_b3:
-    output_dir: runs/efficientnet_b3
-    transforms:
-      eval:
-        ensure_rgb: true
-        val_resize: true
-        val_center_crop: true
-    inference:
-      weights: weights/efficientnet_b3.pth
-      split: test
-      batch_size: 256
-      num_workers: 2
-      img_size: 224
   efficientformerv2_s1:
-    output_dir: runs/efficientformerv2_s1
-    transforms:
-      eval:
-        ensure_rgb: true
-        val_resize: true
-        val_center_crop: true
+    model:
+      id: efficientformerv2_s1
     inference:
       weights: weights/efficientformerv2_s1.pth
-      split: test
-      batch_size: 256
-      num_workers: 4
-      img_size: 224
+
   faster_vit_2_224:
-    output_dir: runs/faster_vit_2_224
-    transforms:
-      eval:
-        ensure_rgb: true
-        val_resize: true
-        val_center_crop: true
+    model:
+      kind: import
+      builder: orchestration.model_registry:build_fastervit
+      kwargs:
+        model_name: faster_vit_2_224
+        pretrained: false
     inference:
       weights: weights/faster_vit_2_224.pth
-      split: test
-      batch_size: 256
-      num_workers: 4
+
+  efficientnet_b3:
+    model:
+      kind: import
+      builder: orchestration.model_registry:build_released_efficientnet
       img_size: 224
+    inference:
+      weights: weights/efficientnet_b3.pth
 
 selection:
-  - efficientnet_b3
+  # Start with one released model. Add the other released models above as needed.
   - efficientformerv2_s1
-  - faster_vit_2_224

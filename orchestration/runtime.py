@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+import random
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+
+
+def require_weights_path(path: Path | None) -> Path:
+    """Require an explicit, existing checkpoint before starting inference."""
+    if path is None:
+        raise ValueError("Inference requires trained weights. Set inference.weights to a checkpoint file.")
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Inference weights not found: {path}. Download the matching checkpoint from "
+            "https://github.com/thourihan/DeepfakeDetection/releases/tag/v0.3.0 "
+            "or set inference.weights to your trained checkpoint."
+        )
+    return path
+
+
+def load_inference_weights(model: torch.nn.Module, path: Path | None) -> None:
+    """Load a raw state dict or a training checkpoint with exact key/shape matching."""
+    path = require_weights_path(path)
+    state = torch.load(path, map_location="cpu", weights_only=True)
+    if isinstance(state, Mapping):
+        if "model" in state:
+            state = state["model"]
+        elif "state_dict" in state:
+            state = state["state_dict"]
+    if not isinstance(state, Mapping) or not state:
+        raise ValueError(f"Checkpoint '{path}' does not contain a nonempty model state dict.")
+    try:
+        model.load_state_dict(state, strict=True)
+    except RuntimeError as exc:
+        raise ValueError(
+            f"Checkpoint '{path}' is incompatible with the configured model. "
+            "Use the matching architecture and number of classes. "
+            f"Details: {exc}"
+        ) from exc
+
+
+@dataclass
+class RunContext:
+    """Filesystem + runtime info for a single model run."""
+
+    model_name: str
+    run_dir: Path
+    checkpoints_dir: Path
+    logs_dir: Path
+    plots_dir: Path
+    device: torch.device
+    seed: int | None
+
+
+class CheckpointManager:
+    """Save/load checkpoints with fingerprint validation."""
+
+    def __init__(self, run_context: RunContext, fingerprint: dict[str, Any]):
+        self.run_context = run_context
+        self.fingerprint = fingerprint
+        self.latest_path = run_context.checkpoints_dir / "latest.ckpt"
+        self.best_path = run_context.checkpoints_dir / "best.ckpt"
+
+    def save(
+        self,
+        *,
+        epoch: int,
+        model: torch.nn.Module,
+        optimizer: torch.optim.Optimizer | None,
+        scheduler: torch.optim.lr_scheduler.LRScheduler | None,
+        best_metric: float,
+        best_epoch: int,
+        extra: dict[str, Any] | None = None,
+        is_best: bool = False,
+    ) -> dict[str, Any]:
+        state: dict[str, Any] = {
+            "epoch": epoch,
+            "model": model.state_dict(),
+            "optimizer": optimizer.state_dict() if optimizer else None,
+            "scheduler": scheduler.state_dict() if scheduler else None,
+            "best_metric": best_metric,
+            "best_epoch": best_epoch,
+            "fingerprint": self.fingerprint,
+            "saved_at": datetime.now().isoformat(),
+        }
+        if extra:
+            state.update(extra)
+        torch.save(state, self.latest_path)
+        if is_best:
+            torch.save(state, self.best_path)
+        return state
+
+    def load(
+        self,
+        *,
+        model: torch.nn.Module,
+        optimizer: torch.optim.Optimizer | None = None,
+        scheduler: torch.optim.lr_scheduler.LRScheduler | None = None,
+        prefer_best: bool = False,
+        strict: bool = True,
+    ) -> dict[str, Any] | None:
+        path = self.best_path if prefer_best and self.best_path.exists() else self.latest_path
+        if not path.exists():
+            return None
+        state = torch.load(path, map_location="cpu")
+        stored_fp = state.get("fingerprint")
+        if stored_fp and stored_fp != self.fingerprint:
+            if strict:
+                msg = (
+                    "Checkpoint fingerprint mismatch. Refusing to resume. "
+                    f"expected={self.fingerprint} stored={stored_fp}"
+                )
+                raise ValueError(msg)
+            return None
+        model.load_state_dict(state["model"])
+        if optimizer and state.get("optimizer"):
+            optimizer.load_state_dict(state["optimizer"])
+        if scheduler and state.get("scheduler"):
+            scheduler.load_state_dict(state["scheduler"])
+        return state
+
+
+# ---------------------------------------------------------------------------
+# Utilities (formerly in train_env.py — kept here so callers have one import)
+# ---------------------------------------------------------------------------
+
+
+def apply_seed(seed: int | None) -> None:
+    """Seed Python, NumPy, and PyTorch for reproducibility."""
+    if seed is None:
+        return
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    torch.cuda.manual_seed_all(seed)
+    torch.backends.cudnn.deterministic = True
+    torch.backends.cudnn.benchmark = False
+
+
+def require_num_classes(
+    dataset: Any,
+    expected: int,
+    *,
+    split: str,
+    dataset_root: Path | str | None = None,
+) -> None:
+    """Raise if an ImageFolder-style dataset exposes the wrong number of classes."""
+    if expected <= 0:
+        raise ValueError("expected number of classes must be positive")
+
+    classes: Sequence[Any] | None = getattr(dataset, "classes", None)
+    if classes is None:
+        return
+
+    actual = len(classes)
+    if actual == expected:
+        return
+
+    preview = ", ".join(str(n) for n in classes[: min(5, actual)])
+    if actual > 5:
+        preview += ", …"
+    root_hint = f" at {Path(dataset_root)}" if dataset_root is not None else ""
+    raise ValueError(
+        f"Class count mismatch for split '{split}'{root_hint}: "
+        f"dataset exposes {actual} classes ({preview}) but config expects {expected}. "
+        "Update config.data.num_classes to match the dataset."
+    )
+
+
+__all__ = ["RunContext", "CheckpointManager", "apply_seed", "require_num_classes", "require_weights_path", "load_inference_weights"]

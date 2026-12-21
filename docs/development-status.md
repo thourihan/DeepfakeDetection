@@ -1,0 +1,94 @@
+# Shared-engine refactor status
+
+PR #51 combines RepViT integration, a shared model factory, typed configuration,
+and UI initialization fixes. The previously uncommitted work is preserved in
+commit `8b00b39` and moves the shared loop into `orchestration/engine.py`, introduces
+typed transform configuration, and removes duplicate standalone trainers.
+`trainers/imagefolder_classifier.py` is retained as a compatibility import shim.
+
+## Inference checkpoint stabilization
+
+- CLI and UI require explicit trained weights and use exact state-dict matching.
+- The release EfficientNet builder preserves the original efficientnet_pytorch
+  architecture. Training can still use timm EfficientNet with its own checkpoints.
+- The default inference selection uses the released EfficientFormerV2-S1 model.
+- Regression tests cover raw/wrapped checkpoints, missing/incompatible weights,
+  CLI/UI guards, and optional real release-weight prediction and Grad-CAM checks.
+
+## Remaining merge gates
+
+Keep PR #51 in draft until these are addressed:
+
+- Resolve weight-download parity with main; evaluation metrics, validation-based
+  thresholds, confusion matrices, ROC plots, and metrics.jsonl have been restored.
+- Repair auto-resume across timestamped run directories and explicit resume paths;
+  verify optimizer, scheduler, and warmup behavior on resumption.
+- Verify saved training class ordering and UI labels remain consistent for custom
+  datasets. Shared image-size resolution and evaluation class-count checks are fixed.
+- Run CI on the final branch and review the complete refactor, including the
+  deleted trainer entrypoints and compatibility shim.
+
+## Local verification
+
+Use a CPU PyTorch 2.9 / torchvision 0.24 environment with the model, UI, and test
+dependencies installed. Limit CPU threads for small synthetic integration tests:
+
+```bash
+OMP_NUM_THREADS=2 MKL_NUM_THREADS=2 python -m pytest -q tests/test_checkpoint_loading.py tests/test_orchestrator_integration.py
+python -m ruff check .
+```
+
+The release-artifact tests automatically skip when the matching `.pth` files are
+absent. Download all three v0.3.0 assets to the paths documented in the README to
+exercise the actual released weights. These checks establish functional loading
+and finite predictions, not model accuracy or calibration.
+
+Verified on 2026-12-21 with CPU PyTorch 2.9.0 / torchvision 0.24.0 and the pinned
+model/UI dependencies:
+
+- Checkpoint and training/inference integration suite: 17 passed, including all
+  three local release artifacts and an EfficientFormerV2 Grad-CAM export.
+- Repository smoke and offline validation suite: 23 passed; three dataset-based
+  accuracy tests intentionally deselected to avoid downloading pretrained weights
+  and running training experiments during checkpoint stabilization.
+- Ruff, `git diff --check`, and `pip check`: passed.
+
+## Independent review fixes
+
+All five findings from review 6449202438 are addressed:
+
+- Pass resolved image sizes into resolution-dependent EfficientFormerV2 models.
+- Share image-size precedence across training, evaluation, and UI: phase-specific
+  override, training override, model setting, data setting, model default.
+- Reject evaluation and calibration splits with the wrong class count; reject
+  inconsistent validation/evaluation class mappings.
+- Restore validation-selected binary thresholds, ROC-AUC, confusion matrices,
+  ROC/confusion plots, and metrics.jsonl. Validation thresholds are not fitted on
+  the evaluation split when it is itself the configured validation split.
+- Resize completed CAM panels to a common display height without changing model
+  inputs, allowing mixed-resolution models in one UI result.
+
+Regression coverage is in tests/test_review_regressions.py and runs in CPU CI.
+
+After these fixes, the complete offline suite passed: 45 tests passed and three
+dataset-based accuracy tests were deselected. Ruff and whitespace checks passed.
+
+## Final review fixes
+
+The three findings from review 6449355519 are addressed:
+
+- RGB conversion uses a module-level callable so training and evaluation
+  transforms can be pickled for spawned DataLoader workers.
+- A per-model transform override only merges flags from splits explicitly
+  supplied, preserving defaults for omitted training or evaluation splits.
+- An omitted model kind remains distinguishable from an explicit `timm` kind,
+  preserving inherited import builders while allowing explicit overrides.
+
+The new tests reproduced six failures before the fixes. Coverage includes actual
+spawned workers reading grayscale images, both directions of split inheritance,
+empty and kwargs-only import-model overrides, and an explicit timm override.
+These tests are included in CPU CI.
+
+Verification after the final fixes: 52 offline tests passed, three dataset-based
+accuracy tests were deselected, and Ruff and whitespace checks passed. The local
+spawn tests required process socket permissions outside the workspace sandbox.
