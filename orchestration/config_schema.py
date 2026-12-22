@@ -29,9 +29,23 @@ class TrainingConfig(BaseModel):
     lr: float = Field(1e-3, ge=0)
     weight_decay: float = Field(1e-4, ge=0)
     img_size: int | None = Field(None, gt=0)
-    resume: str | bool | None = None
+    resume: str | None = None
     accum_steps: int | None = Field(None, gt=0)
     early_stop_patience: int | None = Field(None, gt=0)
+
+    @field_validator("resume", mode="before")
+    @classmethod
+    def explicit_resume(cls, value):
+        if value is not None and (
+            not isinstance(value, str)
+            or not value.strip()
+            or value.lower() in {"auto", "true", "false", "yes", "no", "1", "0"}
+        ):
+            raise ValueError(
+                "resume must be an explicit checkpoint path or null; auto/boolean resume is retired"
+            )
+        return value
+
     # Head-only warmup: freeze all params except the classifier head, train for
     # this many epochs at lr, then unfreeze and continue.  Set to 0 to skip.
     warmup_epochs: int = Field(0, ge=0)

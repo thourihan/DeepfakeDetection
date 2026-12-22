@@ -1,5 +1,6 @@
 # Deepfake Image Detection with Grad-CAM
 
+
 ![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![License](https://img.shields.io/github/license/thourihan/DeepfakeDetection.svg)
 ![GitHub release](https://img.shields.io/github/v/release/thourihan/DeepfakeDetection.svg)
@@ -12,6 +13,11 @@ The Python service, image CLI, and browser UI share the same inference and
 Grad-CAM implementation. EfficientFormerV2-S1 is the default; EfficientNet-B3 and
 FasterViT are also available with released checkpoints. Training and labeled
 dataset evaluation remain supported.
+
+Use `deepfake-detection predict`, `evaluate`, `train`, and `weights`, or run
+`python -m deepfake_detection`. See [command examples](docs/cli.md),
+[configuration](docs/configuration.md), [checkpoints](docs/checkpoints.md), and
+[training resume](docs/training.md).
 
 ## Quickstart: CPU inference without a dataset
 
@@ -27,7 +33,7 @@ source .venv/bin/activate
 python -m pip install --upgrade pip
 python -m pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
 python -m pip install -r requirements-inference.txt
-python inference.py --image samples/real/neil_armstrong.jpg --device cpu --download-weights
+deepfake-detection predict --image samples/real/neil_armstrong.jpg --device cpu --download-weights
 ```
 
 The last command downloads the default released checkpoint (about 23.5 MB) only
@@ -46,8 +52,8 @@ before installing this project's requirements.
 Try a synthetic face or compare models:
 
 ```bash
-python inference.py --image samples/fake/stylegan_man.jpg --device cpu
-python inference.py --image samples/real/neil_armstrong.jpg --models efficientformerv2_s1 efficientnet_b3 --device cpu --download-weights
+deepfake-detection predict --image samples/fake/stylegan_man.jpg --device cpu
+deepfake-detection predict --image samples/real/neil_armstrong.jpg --models efficientformerv2_s1 efficientnet_b3 --device cpu --download-weights
 ```
 
 The [samples folder](samples/README.md) has two photographs and two synthesized
@@ -123,8 +129,8 @@ FasterViT: real (98.55% confidence)
 After installing dependencies and downloading the configured release weights:
 
 ```bash
-python inference.py --image docs/images/donald-trump-real.jpg
-python inference.py --image docs/images/donald-trump-real.jpg --models efficientformerv2_s1 efficientnet_b3
+deepfake-detection predict --image docs/images/donald-trump-real.jpg
+deepfake-detection predict --image docs/images/donald-trump-real.jpg --models efficientformerv2_s1 efficientnet_b3
 ```
 
 Use the same cached inference service directly from Python:

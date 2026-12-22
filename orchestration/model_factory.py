@@ -82,19 +82,18 @@ def resolve_image_size(
 def fingerprint(model_cfg: ModelBuildConfig, num_classes: int) -> dict[str, Any]:
     """Stable identifier for a model topology."""
 
-    fp = {
-        "kind": model_cfg.kind or "timm",
-        "num_classes": int(num_classes),
-        "pretrained": bool(model_cfg.pretrained),
-        "img_size": model_cfg.img_size,
+    from deepfake_detection.catalog import identity_for_model
+
+    kwargs = {
+        key: value
+        for key, value in (model_cfg.kwargs or {}).items()
+        if key not in {"pretrained", "model_name", "img_size"}
     }
-    if model_cfg.id:
-        fp["id"] = model_cfg.id
-    if model_cfg.builder:
-        fp["builder"] = model_cfg.builder
-    if model_cfg.kwargs:
-        fp["kwargs"] = model_cfg.kwargs
-    return fp
+    return {
+        "architecture": identity_for_model(model_cfg),
+        "num_classes": int(num_classes),
+        "kwargs": kwargs,
+    }
 
 
 __all__ = ["ModelBuildConfig", "build_model", "infer_default_image_size", "fingerprint"]

@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import os
 import random
+import tempfile
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -122,6 +124,7 @@ class CheckpointManager:
         best_epoch: int,
         extra: dict[str, Any] | None = None,
         is_best: bool = False,
+        scaler=None,
     ) -> dict[str, Any]:
         state: dict[str, Any] = {
             "epoch": epoch,
@@ -132,6 +135,8 @@ class CheckpointManager:
             "best_epoch": best_epoch,
             "fingerprint": self.fingerprint,
             "saved_at": datetime.now().isoformat(),
+            "scaler": scaler.state_dict() if scaler is not None else None,
+            "rng": capture_rng(),
         }
         if extra:
             state.update(extra)
@@ -144,43 +149,118 @@ class CheckpointManager:
             self.metadata,
             **{key: value for key, value in state.items() if key != "model"},
         )
-        torch.save(state, self.latest_path)
+        atomic_save(state, self.latest_path)
         if is_best:
-            torch.save(state, self.best_path)
+            atomic_save(state, self.best_path)
         return state
 
     def load(
-        self,
-        *,
-        model: torch.nn.Module,
-        optimizer: torch.optim.Optimizer | None = None,
-        scheduler: torch.optim.lr_scheduler.LRScheduler | None = None,
-        prefer_best: bool = False,
-        strict: bool = True,
-    ) -> dict[str, Any] | None:
-        path = (
-            self.best_path
-            if prefer_best and self.best_path.exists()
-            else self.latest_path
-        )
-        if not path.exists():
-            return None
+        self, *, path: Path, model, optimizer, scheduler, scaler, signature: dict
+    ) -> dict:
+        """Strict epoch-boundary resume from one explicit, complete checkpoint."""
+        from deepfake_detection.checkpoints import read_payload
+
+        path = Path(path).expanduser()
+        if not path.is_file():
+            raise FileNotFoundError(f"Resume checkpoint not found: {path}")
         state = torch.load(path, map_location="cpu", weights_only=True)
-        stored_fp = state.get("fingerprint")
-        if stored_fp and stored_fp != self.fingerprint:
-            if strict:
-                msg = (
-                    "Checkpoint fingerprint mismatch. Refusing to resume. "
-                    f"expected={self.fingerprint} stored={stored_fp}"
-                )
-                raise ValueError(msg)
-            return None
-        model.load_state_dict(state["model"])
-        if optimizer and state.get("optimizer"):
-            optimizer.load_state_dict(state["optimizer"])
-        if scheduler and state.get("scheduler"):
-            scheduler.load_state_dict(state["scheduler"])
+        read_payload(state, expected=self.metadata.model_dump())
+        required = {
+            "format_version",
+            "epoch",
+            "optimizer",
+            "scheduler",
+            "scaler",
+            "rng",
+            "epochs_no_improve",
+            "training_signature",
+            "warmup_completed",
+            "best_metric",
+            "best_epoch",
+        }
+        if not isinstance(state, dict) or not required <= state.keys():
+            raise ValueError(
+                "Checkpoint lacks complete training state; use it as inference weights or start a new run"
+            )
+        if (
+            state.get("fingerprint") != self.fingerprint
+            or state["training_signature"] != signature
+        ):
+            raise ValueError(
+                "Checkpoint training settings/topology mismatch. Resume with the original schedule, data, transforms and controls"
+            )
+        best_state = self._historical_best(path, state, signature)
+        # Check the companion weights too, before publishing them in this run.
+        model.load_state_dict(best_state["model"], strict=True)
+        model.load_state_dict(state["model"], strict=True)
+        optimizer.load_state_dict(state["optimizer"])
+        scheduler.load_state_dict(state["scheduler"])
+        scaler.load_state_dict(state["scaler"])
+        restore_rng(state["rng"])
+        atomic_save(best_state, self.best_path)
         return state
+
+    def _historical_best(self, path: Path, state: dict, signature: dict) -> dict:
+        """Preserve the actual best epoch, never relabel a later latest checkpoint."""
+        from deepfake_detection.checkpoints import read_payload
+
+        if state["epoch"] == state["best_epoch"]:
+            best = state
+        else:
+            companion = path.with_name("best.ckpt")
+            if not companion.is_file():
+                raise ValueError(
+                    "Resume requires the historical best.ckpt beside the supplied checkpoint; "
+                    "latest.ckpt is from a different epoch. Restore the original companion file."
+                )
+            best = torch.load(companion, map_location="cpu", weights_only=True)
+        read_payload(best, expected=self.metadata.model_dump())
+        if (
+            best.get("epoch") != state["best_epoch"]
+            or best.get("best_epoch") != state["best_epoch"]
+            or best.get("best_metric") != state["best_metric"]
+            or best.get("fingerprint") != self.fingerprint
+            or best.get("training_signature") != signature
+        ):
+            raise ValueError(
+                "Historical best.ckpt does not match the resumed run's best epoch, metric or settings"
+            )
+        return best
+
+
+def capture_rng() -> dict:
+    numpy_state = np.random.get_state()
+    return {
+        "python": random.getstate(),
+        "numpy": [numpy_state[0], numpy_state[1].tolist(), *numpy_state[2:]],
+        "torch": torch.get_rng_state(),
+        "cuda": torch.cuda.get_rng_state_all() if torch.cuda.is_available() else [],
+    }
+
+
+def restore_rng(state: dict) -> None:
+    random.setstate(state["python"])
+    numpy_state = state["numpy"]
+    np.random.set_state(
+        (numpy_state[0], np.array(numpy_state[1], dtype=np.uint32), *numpy_state[2:])
+    )
+    torch.set_rng_state(state["torch"])
+    if state["cuda"] and torch.cuda.is_available():
+        torch.cuda.set_rng_state_all(state["cuda"])
+
+
+def atomic_save(state, path: Path):
+    fd, temporary = tempfile.mkstemp(
+        prefix=f".{path.name}.", suffix=".part", dir=path.parent
+    )
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            torch.save(state, handle)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, path)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
 
 
 # ---------------------------------------------------------------------------

@@ -1,19 +1,12 @@
-"""Thin training entrypoint that delegates to the orchestrator."""
+"""Compatibility entrypoint for `deepfake-detection train`."""
 
-from __future__ import annotations
+import sys
 
-import argparse
-from pathlib import Path
-
-from orchestration.orchestrator import orchestrate
+from deepfake_detection.cli import main as run
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Train deepfake detectors")
-    parser.add_argument("--config", type=Path, default=Path("config/train.yaml"))
-    args = parser.parse_args()
-
-    orchestrate(args.config.resolve(), mode="training")
+def main():
+    run(["train", *sys.argv[1:]])
 
 
 if __name__ == "__main__":

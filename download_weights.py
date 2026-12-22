@@ -1,20 +1,12 @@
-"""Explicitly download and verify selected v0.3.0 release checkpoints."""
+"""Compatibility entrypoint for `deepfake-detection weights`."""
 
-from __future__ import annotations
+import sys
 
-import argparse
-from pathlib import Path
-
-from orchestration.weights import download_config_weights
+from deepfake_detection.cli import main as run
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--config", type=Path, default=Path("config/inference.yaml"))
-    parser.add_argument("--models", nargs="+", help="Override the config selection")
-    args = parser.parse_args()
-    for path, downloaded in download_config_weights(args.config, models=args.models):
-        print(f"{'Downloaded' if downloaded else 'Verified existing'}: {path}")
+def main():
+    run(["weights", *sys.argv[1:]])
 
 
 if __name__ == "__main__":
