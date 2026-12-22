@@ -24,7 +24,7 @@ def load_inference_weights(
     """Load exact model parameters and return optional training class_to_idx metadata."""
     path = require_weights_path(path)
     state = torch.load(path, map_location="cpu", weights_only=True)
-    from deepfake_detection.checkpoints import read_payload
+    from .checkpoints import read_payload
 
     state, class_to_idx, _ = read_payload(state, expected=expected)
     try:
@@ -179,7 +179,7 @@ class CheckpointManager:
             state.update(extra)
         if self.metadata is None:
             raise ValueError("New checkpoints require complete detector metadata")
-        from deepfake_detection.checkpoints import envelope
+        from .checkpoints import envelope
 
         state = envelope(
             model,
@@ -195,7 +195,7 @@ class CheckpointManager:
         self, *, path: Path, model, optimizer, scheduler, scaler, signature: dict
     ) -> dict:
         """Strict epoch-boundary resume from one explicit, complete checkpoint."""
-        from deepfake_detection.checkpoints import read_payload
+        from .checkpoints import read_payload
 
         path = Path(path).expanduser()
         if not path.is_file():
@@ -239,7 +239,7 @@ class CheckpointManager:
 
     def _historical_best(self, path: Path, state: dict, signature: dict) -> dict:
         """Preserve the actual best epoch, never relabel a later latest checkpoint."""
-        from deepfake_detection.checkpoints import read_payload
+        from .checkpoints import read_payload
 
         if state["epoch"] == state["best_epoch"]:
             best = state

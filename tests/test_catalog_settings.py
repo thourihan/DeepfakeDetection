@@ -7,8 +7,8 @@ import pytest
 from pydantic import ValidationError
 
 from deepfake_detection.catalog import architecture
+from deepfake_detection.config_schema import OrchestratorConfig
 from deepfake_detection.settings import PredictSettings
-from orchestration.config_schema import OrchestratorConfig
 
 
 def test_plain_settings_import_is_lightweight():
@@ -16,7 +16,7 @@ def test_plain_settings_import_is_lightweight():
         [
             sys.executable,
             "-c",
-            "import deepfake_detection.settings; import orchestration.weights; import sys; assert 'torch' not in sys.modules; assert 'gradio' not in sys.modules; assert 'orchestration.config_schema' not in sys.modules",
+            "import deepfake_detection.settings; import deepfake_detection.weights; import sys; assert 'torch' not in sys.modules; assert 'gradio' not in sys.modules; assert 'deepfake_detection.config_schema' not in sys.modules",
         ],
         check=True,
     )

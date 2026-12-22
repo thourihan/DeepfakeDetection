@@ -65,15 +65,14 @@ def main(argv: list[str] | None = None) -> None:
                 )
             )
     elif args.command == "weights":
-        from orchestration.weights import download_config_weights
+        from .weights import download_config_weights
 
         for path, downloaded in download_config_weights(
             args.config or Path("config/predict.yaml"), models=args.models
         ):
             print(f"{'Downloaded' if downloaded else 'Verified existing'}: {path}")
     else:
-        from orchestration.runtime import RunContext, resolve_device
-
+        from .runtime import RunContext, resolve_device
         from .settings import DatasetSettings, TrainingConfig, load_config
 
         cfg = load_config(
@@ -92,13 +91,13 @@ def main(argv: list[str] | None = None) -> None:
             raise ValueError("--resume requires exactly one training model")
         device = resolve_device(args.device or cfg.device)
         if args.command == "evaluate" and args.download_weights:
-            from orchestration.weights import prepare_weights
+            from .weights import prepare_weights
 
             prepare_weights(selected, download_missing=True)
         if args.command == "train":
-            from orchestration.training import train_model as run
+            from .training import train_model as run
         else:
-            from orchestration.evaluation import evaluate_model as run
+            from .evaluation import evaluate_model as run
         for settings in selected.values():
             if resume is not None:
                 settings = settings.model_copy(

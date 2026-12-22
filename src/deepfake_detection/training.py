@@ -11,11 +11,10 @@ from torch import nn, optim
 from torch.utils.data import DataLoader
 from torchvision import datasets
 
-from deepfake_detection.catalog import build_model
-from deepfake_detection.images import open_rgb
-from deepfake_detection.settings import DataConfig, DetectorSettings
-
+from .catalog import build_model
+from .images import open_rgb
 from .runtime import CheckpointManager, RunContext, apply_seed
+from .settings import DataConfig, DetectorSettings
 from .transforms import build_transforms
 
 console = Console(stderr=True)
@@ -75,7 +74,7 @@ def build_dataloaders(
 
 def _find_head(model: nn.Module) -> nn.Module | None:
     """Return the classifier head if it can be located by common attribute names."""
-    from deepfake_detection.catalog import architecture
+    from .catalog import architecture
 
     identity = getattr(model, "_deepfake_architecture", None)
     if identity is None:
@@ -132,7 +131,7 @@ def train_model(
         model = model.to(memory_format=torch.channels_last)
     model = model.to(device)
 
-    from deepfake_detection.checkpoints import metadata_for
+    from .checkpoints import metadata_for
 
     metadata = metadata_for(model_cfg, image_size, train_loader.dataset.class_to_idx)
     ckpt = CheckpointManager(

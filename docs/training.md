@@ -34,4 +34,5 @@ prevent bitwise reproducibility; GPU parity is a separate opt-in check.
 Run IDs combine microseconds and a random suffix, and run creation refuses an
 existing directory. Snapshots record resolved model/transforms/training/data,
 effective device and seed. Training implementation is isolated in
-`orchestration/training.py`; dataset evaluation is implemented in `orchestration/evaluation.py`.
+`src/deepfake_detection/training.py`; dataset evaluation is implemented in
+`src/deepfake_detection/evaluation.py`.

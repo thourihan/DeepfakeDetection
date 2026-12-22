@@ -60,7 +60,7 @@ def test_image_and_dataset_use_identical_runtime(tmp_path, monkeypatch):
         observed.append(True)
         return {"accuracy": 1.0}
 
-    monkeypatch.setattr("orchestration.evaluation.evaluate_classifier", evaluate)
+    monkeypatch.setattr("deepfake_detection.evaluation.evaluate_classifier", evaluate)
     run_dataset(path, mode="inference")
     assert observed == [True]
     assert isinstance(

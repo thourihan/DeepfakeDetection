@@ -116,3 +116,8 @@ the boundary; modern prediction uses resolved settings directly. The service,
 results and documented root-script entrypoints remain supported. Optional model
 backends and training output dependencies use `models`/`train` extras; the full
 requirements profile retains every existing capability.
+
+The `src/` migration consolidates implementation under `deepfake_detection`.
+The documented service, commands, checkpoint formats and root-script invocation
+remain stable. Historical YAML builder identifiers still resolve, but internal
+`orchestration.*` Python imports move to their corresponding package modules.

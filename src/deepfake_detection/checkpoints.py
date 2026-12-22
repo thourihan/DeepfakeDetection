@@ -6,9 +6,8 @@ from collections.abc import Mapping
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from orchestration.transforms import TransformConfig
-
 from .catalog import architecture
+from .transforms import TransformConfig
 
 FORMAT = "deepfake-detection"
 VERSION = 1

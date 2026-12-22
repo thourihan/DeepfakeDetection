@@ -161,8 +161,7 @@ def test_missing_and_conflicting_labels(configured_service, tmp_path):
 def test_ui_displays_the_same_service_result(configured_service, tmp_path, monkeypatch):
     from PIL import Image
 
-    import web_ui
-    from deepfake_detection import InferenceService
+    from deepfake_detection import InferenceService, web_ui
 
     service = InferenceService.from_config(configured_service[0])
     monkeypatch.setattr(web_ui, "_SERVICE", service)
@@ -215,7 +214,7 @@ def test_service_import_does_not_load_ui_or_training_engine():
             sys.executable,
             "-c",
             "import deepfake_detection; import sys; "
-            'assert "gradio" not in sys.modules; assert "orchestration.engine" not in sys.modules; '
+            'assert "gradio" not in sys.modules; assert "deepfake_detection.training" not in sys.modules; '
             'assert "pytorch_grad_cam" not in sys.modules',
         ],
         cwd=ROOT,
@@ -256,8 +255,7 @@ def test_interfaces_keep_their_own_service(tmp_path, monkeypatch):
     import numpy as np
     from PIL import Image
 
-    import web_ui
-    from deepfake_detection import InferenceResult, ModelPrediction
+    from deepfake_detection import InferenceResult, ModelPrediction, web_ui
 
     def create(path, **kwargs):
         result = InferenceResult(
@@ -297,7 +295,7 @@ def test_interfaces_keep_their_own_service(tmp_path, monkeypatch):
     ],
 )
 def test_invalid_checkpoint_labels_are_rejected(mapping):
-    from orchestration.runtime import resolve_class_labels as _class_labels
+    from deepfake_detection.runtime import resolve_class_labels as _class_labels
 
     with pytest.raises(ValueError):
         _class_labels(mapping, None, 2)
@@ -357,7 +355,7 @@ def test_prediction_config_bypasses_legacy_adapter(configured_service, monkeypat
         pytest.fail("Dataset-free prediction entered the legacy config adapter")
 
     monkeypatch.setattr(
-        "orchestration.config_schema._Legacy.model_validate", unexpected
+        "deepfake_detection.config_schema._Legacy.model_validate", unexpected
     )
     config = load_config(path)
     assert not hasattr(config, "data")

@@ -65,7 +65,7 @@ pipeline, not benchmark accuracy.
 
 ```bash
 python -m pip install -r requirements-ui.txt
-python web_ui.py --download-weights
+deepfake-detection-ui --download-weights
 ```
 
 Open the local URL printed in the terminal and upload one of the sample images.
@@ -160,6 +160,11 @@ class labels, and examples without Gradio or a dataset.
 Select CPU or CUDA PyTorch first as shown above. The requirements list direct
 runtime dependencies rather than a platform-specific environment freeze.
 
+The package source lives under `src/deepfake_detection/`; use
+`python -m pip install -e '.[ui,models,train,test]'` for development. The wheel
+contains the runtime, not example configs, samples, or datasets. When running
+outside the checkout, pass `--config` with the path to your configuration.
+
 ## Training and evaluation
 
 Image prediction and the UI share `InferenceService`. Training and labeled dataset evaluation are direct commands. Configuration examples live under `config/`:
@@ -183,7 +188,7 @@ Image prediction and the UI share `InferenceService`. Training and labeled datas
 
 3. **Run the interactive web UI (Grad-CAM enabled):**
    ```bash
-   python web_ui.py --config config/predict.yaml
+   deepfake-detection-ui --config config/predict.yaml
    ```
    - Honors the YAML’s `models` and `selection` so the UI stays in sync with CLI predictions.
    - Uses the per-model transforms and weight paths from the config (relative to the current working directory or absolute paths).

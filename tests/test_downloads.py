@@ -11,7 +11,7 @@ from urllib.error import URLError
 
 import pytest
 
-from orchestration.weights import ReleaseArtifact, download_artifact  # noqa: E402
+from deepfake_detection.weights import ReleaseArtifact, download_artifact  # noqa: E402
 
 from .support import ROOT  # noqa: E402
 
@@ -25,7 +25,7 @@ def artifact(payload):
 def test_download_verified_cache_and_concurrent_publication(tmp_path, monkeypatch):
     payload = b"known checkpoint bytes"
     monkeypatch.setattr(
-        "orchestration.weights.urlopen", lambda *args, **kwargs: io.BytesIO(payload)
+        "deepfake_detection.weights.urlopen", lambda *args, **kwargs: io.BytesIO(payload)
     )
     path = tmp_path / "weights/model.pth"
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -35,7 +35,7 @@ def test_download_verified_cache_and_concurrent_publication(tmp_path, monkeypatc
     assert sorted(results) == [False, True]
     assert path.read_bytes() == payload
     monkeypatch.setattr(
-        "orchestration.weights.urlopen",
+        "deepfake_detection.weights.urlopen",
         lambda *a, **kw: pytest.fail("Cache hit used network"),
     )
     assert download_artifact(path, artifact(payload)) is False
@@ -59,7 +59,7 @@ def test_failed_download_is_never_published(tmp_path, monkeypatch, problem):
             }[problem]
         )
 
-    monkeypatch.setattr("orchestration.weights.urlopen", open_response)
+    monkeypatch.setattr("deepfake_detection.weights.urlopen", open_response)
     path = tmp_path / "model.pth"
     with pytest.raises((ValueError, RuntimeError)):
         download_artifact(path, artifact(expected))
@@ -71,7 +71,7 @@ def test_existing_custom_weights_are_not_replaced(tmp_path, monkeypatch):
     path = tmp_path / "model.pth"
     path.write_bytes(b"user-trained weights")
     monkeypatch.setattr(
-        "orchestration.weights.urlopen",
+        "deepfake_detection.weights.urlopen",
         lambda *a, **kw: pytest.fail("Existing file used network"),
     )
     with pytest.raises(ValueError):
@@ -87,7 +87,7 @@ def test_file_created_mid_download_is_not_replaced(tmp_path, monkeypatch):
         path.write_bytes(b"user file")
         return io.BytesIO(payload)
 
-    monkeypatch.setattr("orchestration.weights.urlopen", response)
+    monkeypatch.setattr("deepfake_detection.weights.urlopen", response)
     with pytest.raises(ValueError):
         download_artifact(path, artifact(payload))
     assert path.read_bytes() == b"user file"
@@ -96,7 +96,7 @@ def test_file_created_mid_download_is_not_replaced(tmp_path, monkeypatch):
 
 def test_release_mapping_rejects_unpublished_topologies():
     pytest.importorskip("torch")
-    import orchestration.weights as weights
+    import deepfake_detection.weights as weights
     from deepfake_detection.catalog import ARTIFACTS
     from deepfake_detection.settings import DetectorSettings
 
@@ -134,9 +134,9 @@ def test_service_downloads_only_missing_selected_weights(tmp_path, monkeypatch):
         calls.append(1)
         return io.BytesIO(payload)
 
-    monkeypatch.setattr("orchestration.weights.urlopen", response)
+    monkeypatch.setattr("deepfake_detection.weights.urlopen", response)
     monkeypatch.setattr(
-        "orchestration.weights.artifact_for_model", lambda *a: artifact(payload)
+        "deepfake_detection.weights.artifact_for_model", lambda *a: artifact(payload)
     )
     monkeypatch.setattr("deepfake_detection.detector.build_model", build)
     existing = tmp_path / "existing.pth"
@@ -191,7 +191,7 @@ def test_demo_images_have_provenance_and_two_samples_per_label():
     "labels", [None, {"0": "cat", "1": "dog"}, {"0": "real", "1": "fake"}]
 )
 def test_release_download_rejects_custom_label_semantics(labels):
-    from orchestration.weights import validate_release_labels
+    from deepfake_detection.weights import validate_release_labels
 
     with pytest.raises(ValueError, match="Custom label mappings"):
         validate_release_labels(labels)
@@ -202,8 +202,8 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
     tmp_path, monkeypatch, existing_id
 ):
     pytest.importorskip("torch")
+    import deepfake_detection.weights as weights
     import inference
-    import orchestration.weights as weights
 
     existing = tmp_path / "custom.pth"
     existing.write_bytes(b"user fine-tuned checkpoint")
@@ -244,7 +244,7 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
         evaluations.append(1)
         return {"accuracy": 1.0}
 
-    monkeypatch.setattr("orchestration.evaluation.evaluate_model", evaluate)
+    monkeypatch.setattr("deepfake_detection.evaluation.evaluate_model", evaluate)
     monkeypatch.setattr(
         sys, "argv", ["inference.py", "--config", str(config), "--download-weights"]
     )
@@ -260,7 +260,7 @@ def test_missing_only_downloads_skip_release_validation_for_existing_custom_mode
     tmp_path, monkeypatch
 ):
     pytest.importorskip("torch")
-    from orchestration.weights import download_config_weights
+    from deepfake_detection.weights import download_config_weights
 
     existing = tmp_path / "custom.pth"
     existing.write_bytes(b"custom")
@@ -279,11 +279,11 @@ def test_missing_only_downloads_skip_release_validation_for_existing_custom_mode
         )
     )
     monkeypatch.setattr(
-        "orchestration.weights.artifact_for_model",
+        "deepfake_detection.weights.artifact_for_model",
         lambda *a: pytest.fail("Existing model checked for release eligibility"),
     )
     monkeypatch.setattr(
-        "orchestration.weights.urlopen",
+        "deepfake_detection.weights.urlopen",
         lambda *a, **kw: pytest.fail("Existing model used network"),
     )
     assert download_config_weights(config, missing_only=True) == [(existing, False)]

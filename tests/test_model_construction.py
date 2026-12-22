@@ -38,7 +38,7 @@ class TestModelConstruction:
         assert out.shape == (1, 2)
 
     def test_unknown_kind_raises(self):
-        from orchestration.config_schema import OrchestratorConfig
+        from deepfake_detection.config_schema import OrchestratorConfig
 
         with pytest.raises(ValueError, match="Unknown model kind"):
             OrchestratorConfig.model_validate(

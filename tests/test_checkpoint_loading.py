@@ -11,7 +11,7 @@ from .support import ROOT  # noqa: E402
 
 torch = pytest.importorskip("torch")
 
-from orchestration.runtime import (  # noqa: E402
+from deepfake_detection.runtime import (  # noqa: E402
     load_inference_weights,
     require_weights_path,
 )
@@ -76,7 +76,7 @@ def test_cli_requires_weights_before_dataset_access(tmp_path):
 
 
 def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
-    import web_ui
+    from deepfake_detection import web_ui
 
     config = {
         "device": "cpu",
@@ -115,7 +115,7 @@ def test_released_checkpoint_loads_and_predicts(name, release_config):
 
     from deepfake_detection.catalog import build_model
     from deepfake_detection.settings import load_config
-    from orchestration.transforms import build_transforms
+    from deepfake_detection.transforms import build_transforms
 
     cfg = load_config(release_config)
     resolved = cfg.models[name]
@@ -142,7 +142,7 @@ def test_released_checkpoint_loads_and_predicts(name, release_config):
 def test_ui_loads_released_default_and_generates_gradcam(
     tmp_path, monkeypatch, release_config
 ):
-    import web_ui
+    from deepfake_detection import web_ui
     from deepfake_detection.settings import load_config
 
     weights_path = Path(

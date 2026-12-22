@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from pydantic import Field, model_validator
 
-from deepfake_detection.catalog import architecture
-from deepfake_detection.settings import (
+from .catalog import architecture
+from .settings import (
     DataConfig,
     DatasetSettings,
     DetectorSettings,
     StrictSettings,
     TrainingConfig,
 )
-
 from .transforms import TransformSplitConfig
 
 

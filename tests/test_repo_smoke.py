@@ -13,13 +13,16 @@ def test_smoke_repo_has_core_files() -> None:
     root = pathlib.Path()
     assert (root / "README.md").exists()
     assert (root / "requirements.txt").exists()
+    assert (root / "src/deepfake_detection/__init__.py").is_file()
+    assert not (root / "deepfake_detection").exists()
+    assert not (root / "orchestration").exists()
     # Ensure CI-critical folders exist
     assert (root / ".github" / "workflows").exists()
 
 
 def test_smoke_python_files_parse() -> None:
     """Compile all .py files to catch syntax errors without importing packages."""
-    excluded = {".git", ".venv", "venv", "data", "runs", "outputs", "__pycache__"}
+    excluded = {".git", ".venv", "venv", "data", "runs", "outputs", "__pycache__", "build", "dist"}
     for directory, subdirs, files in os.walk("."):
         subdirs[:] = [name for name in subdirs if name not in excluded]
         for name in files:

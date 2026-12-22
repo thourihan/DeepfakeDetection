@@ -13,7 +13,7 @@ class TestWarmup:
     def test_warmup_freezes_backbone(
         self, tmp_path, make_dataset, write_config, monkeypatch
     ):
-        from orchestration import training as engine
+        from deepfake_detection import training as engine
 
         from .support import run_dataset
 

@@ -39,7 +39,7 @@ class TestConfigLoading:
         """extra='forbid' should catch typos in training config."""
         from pydantic import ValidationError
 
-        from orchestration.config_schema import OrchestratorConfig
+        from deepfake_detection.config_schema import OrchestratorConfig
 
         bad = {
             "data": {"root": str(tmp_path)},
@@ -52,7 +52,7 @@ class TestConfigLoading:
     def test_unknown_transform_key_raises(self, tmp_path: Path) -> None:
         from pydantic import ValidationError
 
-        from orchestration.config_schema import OrchestratorConfig
+        from deepfake_detection.config_schema import OrchestratorConfig
 
         bad = {
             "data": {"root": str(tmp_path)},
@@ -74,7 +74,7 @@ class TestConfigLoading:
 
     def test_transform_deep_merge(self, tmp_path: Path) -> None:
         """A per-model transform override should not clobber unset defaults."""
-        from orchestration.transforms import TransformSplitConfig
+        from deepfake_detection.transforms import TransformSplitConfig
 
         base = TransformSplitConfig.model_validate(
             {
@@ -97,7 +97,7 @@ class TestConfigLoading:
     "model", [{}, {"kind": None, "id": None, "kwargs": None, "pretrained": None}]
 )
 def test_legacy_null_build_fields_preserve_defaults(model):
-    from orchestration.config_schema import OrchestratorConfig
+    from deepfake_detection.config_schema import OrchestratorConfig
 
     settings = OrchestratorConfig.model_validate(
         {
@@ -111,7 +111,7 @@ def test_legacy_null_build_fields_preserve_defaults(model):
 
 
 def test_legacy_explicit_null_defaults():
-    from orchestration.config_schema import OrchestratorConfig
+    from deepfake_detection.config_schema import OrchestratorConfig
 
     settings = OrchestratorConfig.model_validate(
         {

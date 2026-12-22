@@ -35,6 +35,20 @@ weights and train models, and require both explicit flags even when data exists.
 GPU tests skip clearly when CUDA is unavailable. The normal suite never switches
 to CUDA just because a machine has a GPU.
 
-The Python package can be imported outside the checkout after editable installation.
-Configuration and image paths remain explicit user inputs; examples using relative
-paths should be run from the checkout root. Existing root scripts remain available.
+The `src/deepfake_detection/` layout requires an installation (editable or wheel)
+before importing the runtime. Do not add `src/` to PYTHONPATH. To verify the same
+installation users receive, build both distributions and install the wheel in a
+fresh environment with the appropriate PyTorch wheels:
+
+```bash
+python -m pip install build
+python -m build
+python -m pip install "$(ls dist/*.whl)[ui,models,train,test]"
+python -m pytest -q -m 'unit or integration'
+```
+
+CI uses the built wheel, including an import and command smoke test from outside
+the checkout. Configuration and image paths remain explicit user inputs; examples
+using relative paths should be run from the checkout root. Example configs, samples
+and root scripts are included in the source distribution, not the wheel. Existing
+root scripts remain available from a checkout after installation.

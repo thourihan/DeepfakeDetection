@@ -4,13 +4,13 @@ import pytest
 import torch
 from pydantic import ValidationError
 
-from deepfake_detection.settings import TrainingConfig
-from orchestration.runtime import (
+from deepfake_detection.runtime import (
     CheckpointManager,
     apply_seed,
     capture_rng,
     restore_rng,
 )
+from deepfake_detection.settings import TrainingConfig
 
 from .support import run_dataset
 
@@ -54,7 +54,7 @@ class Tiny(torch.nn.Module):
 def test_interrupted_resume_matches_uninterrupted(
     tmp_path, make_dataset, write_config, monkeypatch
 ):
-    monkeypatch.setattr("orchestration.training.build_model", lambda *a, **kw: Tiny())
+    monkeypatch.setattr("deepfake_detection.training.build_model", lambda *a, **kw: Tiny())
     make_dataset(tmp_path / "data")
     path = tmp_path / "config.json"
 
@@ -96,7 +96,7 @@ def test_interrupted_resume_matches_uninterrupted(
     # Initialization flags must not change resume topology identity.
     raw["defaults"]["model"]["pretrained"] = True
     path.write_text(json.dumps(raw))
-    from orchestration import training
+    from deepfake_detection import training
 
     original_epoch = training._run_epoch
     calls = []
@@ -138,8 +138,8 @@ def test_interrupted_resume_matches_uninterrupted(
 
 
 def test_run_directories_do_not_collide(tmp_path, write_config):
+    from deepfake_detection.runtime import RunContext
     from deepfake_detection.settings import load_config
-    from orchestration.runtime import RunContext
 
     path = tmp_path / "cfg.json"
     write_config(path, data_root=tmp_path / "data", output_root=tmp_path / "runs")
@@ -157,7 +157,7 @@ def test_resume_rejects_incomplete_or_changed_training_state(tmp_path, problem):
     from types import SimpleNamespace
 
     from deepfake_detection.checkpoints import DetectorMetadata
-    from orchestration.transforms import TransformConfig
+    from deepfake_detection.transforms import TransformConfig
 
     model = Tiny()
     optimizer = torch.optim.AdamW(model.parameters())
@@ -211,10 +211,10 @@ def test_resume_rejects_incomplete_or_changed_training_state(tmp_path, problem):
 def test_resume_preserves_historical_best_weights(
     tmp_path, make_dataset, write_config, monkeypatch, resume_case
 ):
-    monkeypatch.setattr("orchestration.training.build_model", lambda *a, **kw: Tiny())
+    monkeypatch.setattr("deepfake_detection.training.build_model", lambda *a, **kw: Tiny())
     evaluations = iter([1.0, 0.25, 0.25])
     monkeypatch.setattr(
-        "orchestration.training._evaluate",
+        "deepfake_detection.training._evaluate",
         lambda *a, **kw: {"accuracy": next(evaluations), "loss": 1.0},
     )
     make_dataset(tmp_path / "data")
@@ -271,7 +271,7 @@ def test_resume_preserves_historical_best_weights(
     assert preserved["best_metric"] == 1.0
     for key, value in original_best["model"].items():
         torch.testing.assert_close(preserved["model"][key], value, rtol=0, atol=0)
-    from orchestration.runtime import load_inference_weights
+    from deepfake_detection.runtime import load_inference_weights
 
     detector = Tiny()
     assert load_inference_weights(detector, preserved_path) == {"fake": 0, "real": 1}

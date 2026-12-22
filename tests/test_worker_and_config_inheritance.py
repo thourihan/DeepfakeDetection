@@ -14,7 +14,7 @@ def test_transforms_work_with_spawned_workers(tmp_path, train):
     from PIL import Image
     from torchvision.datasets import ImageFolder
 
-    from orchestration.transforms import TransformSplitConfig, build_transforms
+    from deepfake_detection.transforms import TransformSplitConfig, build_transforms
 
     for label in ("fake", "real"):
         dest = tmp_path / label
@@ -34,7 +34,7 @@ def test_transforms_work_with_spawned_workers(tmp_path, train):
 
 @pytest.mark.parametrize("overridden", ["train", "eval"])
 def test_absent_transform_split_does_not_override_defaults(overridden):
-    from orchestration.transforms import TransformSplitConfig
+    from deepfake_detection.transforms import TransformSplitConfig
 
     base = TransformSplitConfig.model_validate(
         {
@@ -67,7 +67,7 @@ def test_absent_transform_split_does_not_override_defaults(overridden):
 )
 def test_import_model_kind_is_inherited_unless_explicitly_overridden(model):
     from deepfake_detection.catalog import build_model
-    from orchestration.config_schema import OrchestratorConfig
+    from deepfake_detection.config_schema import OrchestratorConfig
 
     cfg = OrchestratorConfig.model_validate(
         {

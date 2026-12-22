@@ -17,7 +17,7 @@ def constructed_models():
 @pytest.fixture
 def service(tmp_path, monkeypatch, constructed_models):
     from deepfake_detection import InferenceService
-    from orchestration.config_schema import OrchestratorConfig
+    from deepfake_detection.config_schema import OrchestratorConfig
 
     def build(*args, **kwargs):
         torch.manual_seed(7)
