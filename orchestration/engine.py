@@ -421,7 +421,7 @@ def run_inference(
         model_cfg,
         image_size=image_size,
         weights=weights_path,
-        labels=data_cfg.class_labels,
+        labels=model_cfg.class_labels,
         device=device,
     )
     labels = detector.labels
