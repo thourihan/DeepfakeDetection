@@ -24,7 +24,7 @@ def collect_predictions(model, loader, device):
     probabilities, targets = [], []
     with torch.inference_mode():
         for images, labels in loader:
-            probabilities.append(model(images.to(device)).softmax(dim=1).cpu())
+            probabilities.append(model.probabilities(images).cpu())
             targets.append(labels)
     return torch.cat(probabilities).numpy(), torch.cat(targets).numpy()
 
@@ -38,7 +38,6 @@ def select_threshold(scores, targets):
 
 
 def evaluate_classifier(model, loader, validation_loader, device, context, name, split):
-    model.eval()
     threshold = 0.5
     if validation_loader is not None:
         val_probs, val_targets = collect_predictions(model, validation_loader, device)

@@ -28,23 +28,14 @@ def require_weights_path(path: Path | None) -> Path:
 
 
 def load_inference_weights(
-    model: torch.nn.Module, path: Path | None
+    model: torch.nn.Module, path: Path | None, *, expected: dict | None = None
 ) -> dict[str, int] | None:
     """Load exact model parameters and return optional training class_to_idx metadata."""
     path = require_weights_path(path)
     state = torch.load(path, map_location="cpu", weights_only=True)
-    class_to_idx = None
-    if isinstance(state, Mapping):
-        if "model" in state or "state_dict" in state:
-            class_to_idx = state.get("class_to_idx")
-        if "model" in state:
-            state = state["model"]
-        elif "state_dict" in state:
-            state = state["state_dict"]
-    if not isinstance(state, Mapping) or not state:
-        raise ValueError(
-            f"Checkpoint '{path}' does not contain a nonempty model state dict."
-        )
+    from deepfake_detection.checkpoints import read_payload
+
+    state, class_to_idx, _ = read_payload(state, expected=expected)
     try:
         model.load_state_dict(state, strict=True)
     except RuntimeError as exc:
@@ -111,9 +102,12 @@ class RunContext:
 class CheckpointManager:
     """Save/load checkpoints with fingerprint validation."""
 
-    def __init__(self, run_context: RunContext, fingerprint: dict[str, Any]):
+    def __init__(
+        self, run_context: RunContext, fingerprint: dict[str, Any], metadata=None
+    ):
         self.run_context = run_context
         self.fingerprint = fingerprint
+        self.metadata = metadata
         self.latest_path = run_context.checkpoints_dir / "latest.ckpt"
         self.best_path = run_context.checkpoints_dir / "best.ckpt"
 
@@ -141,6 +135,15 @@ class CheckpointManager:
         }
         if extra:
             state.update(extra)
+        if self.metadata is None:
+            raise ValueError("New checkpoints require complete detector metadata")
+        from deepfake_detection.checkpoints import envelope
+
+        state = envelope(
+            model,
+            self.metadata,
+            **{key: value for key, value in state.items() if key != "model"},
+        )
         torch.save(state, self.latest_path)
         if is_best:
             torch.save(state, self.best_path)
@@ -162,7 +165,7 @@ class CheckpointManager:
         )
         if not path.exists():
             return None
-        state = torch.load(path, map_location="cpu")
+        state = torch.load(path, map_location="cpu", weights_only=True)
         stored_fp = state.get("fingerprint")
         if stored_fp and stored_fp != self.fingerprint:
             if strict:

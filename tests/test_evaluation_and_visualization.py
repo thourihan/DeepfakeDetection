@@ -69,8 +69,8 @@ def test_validation_threshold_metrics_and_plots(tmp_path):
     from orchestration.evaluation import evaluate_classifier
 
     class Scores(torch.nn.Module):
-        def forward(self, x):
-            return torch.stack((1 - x, x), dim=1).log()
+        def probabilities(self, x):
+            return torch.stack((1 - x, x), dim=1)
 
     class Samples(torch.utils.data.Dataset):
         classes = ["fake", "real"]
