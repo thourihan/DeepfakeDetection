@@ -37,7 +37,7 @@ from .runtime import (
     require_weights_path,
     resolve_class_labels,
 )
-from .transforms import TransformConfig, TransformSplitConfig, build_transforms
+from .transforms import TransformSplitConfig, build_transforms
 
 console = Console()
 
@@ -63,14 +63,6 @@ class EngineConfig:
 # ---------------------------------------------------------------------------
 # Data pipeline
 # ---------------------------------------------------------------------------
-
-
-def _default_transform_config(*, train: bool) -> TransformConfig:
-    return TransformConfig(
-        random_resized_crop=train,
-        random_flip=train,
-        center_crop=not train,
-    )
 
 
 def build_dataloaders(

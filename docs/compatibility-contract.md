@@ -107,3 +107,5 @@ Do not leave a second implementation active to retain an undocumented internal A
 `tests/test_compatibility_contract.py` adds behavior characterization around the
 public service. Existing checkpoint, download, real-artifact, concurrency, CLI/UI,
 training/evaluation and import-boundary tests remain part of the protection set.
+
+Legacy cleanup: the unused orchestration.train_env module, internal trainers.imagefolder_classifier shim, orphan test.patch and unused transform helper are retired. Use the public InferenceService or the documented training/evaluation scripts.
