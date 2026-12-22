@@ -191,7 +191,18 @@ class InferenceService:
                 kwargs["pretrained"] = False
             model_config = replace(settings.model, pretrained=False, kwargs=kwargs)
             model = build_model(model_config, settings.num_classes, image_size=size)
-            metadata = load_inference_weights(model, paths[name])
+            from .catalog import identity_for_model
+
+            metadata = load_inference_weights(
+                model,
+                paths[name],
+                expected={
+                    "architecture": identity_for_model(settings.model),
+                    "num_classes": settings.num_classes,
+                    "image_size": size,
+                    "preprocessing": settings.transforms.eval.model_dump(),
+                },
+            )
             labels = _class_labels(
                 metadata,
                 config.models[name].class_labels or config.data.class_labels,

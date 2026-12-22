@@ -146,7 +146,12 @@ def train_model(
         model = model.to(memory_format=torch.channels_last)
     model = model.to(device)
 
-    ckpt = CheckpointManager(run_context, fingerprint=model_cfg.model_fingerprint)
+    from deepfake_detection.checkpoints import metadata_for
+
+    metadata = metadata_for(model_cfg, image_size, train_loader.dataset.class_to_idx)
+    ckpt = CheckpointManager(
+        run_context, fingerprint=model_cfg.model_fingerprint, metadata=metadata
+    )
     best_metric = float("-inf")
     best_epoch = 0
     start_epoch = 0
@@ -407,7 +412,18 @@ def run_inference(
     model = build_model(
         model_cfg.model, model_cfg.num_classes, image_size=image_size
     ).to(device)
-    metadata = load_inference_weights(model, weights_path)
+    from deepfake_detection.catalog import identity_for_model
+
+    metadata = load_inference_weights(
+        model,
+        weights_path,
+        expected={
+            "architecture": identity_for_model(model_cfg.model),
+            "num_classes": model_cfg.num_classes,
+            "image_size": image_size,
+            "preprocessing": model_cfg.transforms.eval.model_dump(),
+        },
+    )
     labels = resolve_class_labels(
         metadata, data_cfg.class_labels, model_cfg.num_classes
     )
