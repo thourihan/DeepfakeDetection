@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
+from .support import ROOT  # noqa: E402
+
 torch = pytest.importorskip("torch")
 
 
@@ -223,10 +223,11 @@ def test_service_import_does_not_load_ui_or_training_engine():
 @pytest.mark.parametrize(
     "name", ["efficientformerv2_s1", "efficientnet_b3", "faster_vit_2_224"]
 )
-def test_released_models_through_public_service(name):
+@pytest.mark.artifact
+def test_released_models_through_public_service(name, release_config):
     from deepfake_detection import InferenceService
 
-    cfg = ROOT / "config/inference.yaml"
+    cfg = release_config
     from orchestration.config import load_config
 
     if not (ROOT / load_config(cfg).models[name].inference.weights).is_file():
@@ -317,3 +318,6 @@ def test_each_model_keeps_its_own_checkpoint_class_order(configured_service, tmp
     result = service.predict(Image.new("RGB", (128, 128)), gradcam=False)
     assert [s.label for s in result.predictions[0].scores] == ["real", "fake"]
     assert [s.label for s in result.predictions[1].scores] == ["fake", "real"]
+
+
+pytestmark = pytest.mark.integration

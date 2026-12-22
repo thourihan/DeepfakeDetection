@@ -3,14 +3,10 @@
 from __future__ import annotations
 
 import json
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 torch = pytest.importorskip("torch")
 
 
@@ -113,6 +109,17 @@ def test_mixed_resolution_gradcam_panels(tmp_path):
 
     from deepfake_detection import InferenceResult, ModelPrediction
     from deepfake_detection.visualization import render_comparison
-    predictions = tuple(ModelPrediction(str(size), str(size), 0, "fake", 0.8, (),
-                                        overlay=np.zeros((size, size, 3), dtype=np.uint8)) for size in (64, 96))
+
+    predictions = tuple(
+        ModelPrediction(
+            str(size),
+            str(size),
+            0,
+            "fake",
+            0.8,
+            (),
+            overlay=np.zeros((size, size, 3), dtype=np.uint8),
+        )
+        for size in (64, 96)
+    )
     assert render_comparison(InferenceResult(predictions)).shape == (192, 384, 3)

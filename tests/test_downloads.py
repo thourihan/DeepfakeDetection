@@ -7,15 +7,13 @@ import io
 import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
 from urllib.error import URLError
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
-
 from orchestration.weights import ReleaseArtifact, download_artifact  # noqa: E402
+
+from .support import ROOT  # noqa: E402
 
 
 def artifact(payload):

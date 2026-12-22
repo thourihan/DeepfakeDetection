@@ -35,8 +35,9 @@ from .runtime import (
     load_inference_weights,
     require_num_classes,
     require_weights_path,
+    resolve_class_labels,
 )
-from .transforms import TransformConfig, TransformSplitConfig, build_transforms
+from .transforms import TransformSplitConfig, build_transforms
 
 console = Console()
 
@@ -62,14 +63,6 @@ class EngineConfig:
 # ---------------------------------------------------------------------------
 # Data pipeline
 # ---------------------------------------------------------------------------
-
-
-def _default_transform_config(*, train: bool) -> TransformConfig:
-    return TransformConfig(
-        random_resized_crop=train,
-        random_flip=train,
-        center_crop=not train,
-    )
 
 
 def build_dataloaders(
@@ -283,13 +276,19 @@ def _run_epoch(
     device: torch.device,
     accum_steps: int,
 ) -> float:
+    if accum_steps < 1:
+        raise ValueError("accum_steps must be positive")
     model.train()
     running_loss = 0.0
-    criterion = nn.CrossEntropyLoss(label_smoothing=0.1)
+    examples_seen = 0
+    # Sum first, then normalize each optimizer update by its actual examples.
+    # This also handles a smaller final DataLoader batch within a full window.
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.1, reduction="sum")
     use_cuda = device.type == "cuda"
 
     optimizer.zero_grad(set_to_none=True)
     pending = 0
+    pending_examples = 0
     for images, targets in loader:
         images = images.to(device, non_blocking=True)
         if use_cuda:
@@ -298,25 +297,37 @@ def _run_epoch(
 
         with torch.amp.autocast(device_type=device.type, enabled=use_cuda):
             logits = model(images)
-            loss = criterion(logits, targets) / accum_steps
+            loss = criterion(logits, targets)
 
         scaler.scale(loss).backward()
         pending += 1
+        pending_examples += targets.size(0)
+        examples_seen += targets.size(0)
 
         if pending == accum_steps:
-            scaler.step(optimizer)
-            scaler.update()
-            optimizer.zero_grad(set_to_none=True)
+            _step_accumulated(optimizer, scaler, pending_examples)
             pending = 0
+            pending_examples = 0
 
-        running_loss += loss.item() * accum_steps
+        running_loss += loss.item()
 
     if pending > 0:
-        scaler.step(optimizer)
-        scaler.update()
-        optimizer.zero_grad(set_to_none=True)
+        _step_accumulated(optimizer, scaler, pending_examples)
+    if examples_seen == 0:
+        raise ValueError("Cannot train on an empty loader")
+    return running_loss / examples_seen
 
-    return running_loss / len(loader)
+
+def _step_accumulated(optimizer: optim.Optimizer, scaler: torch.amp.GradScaler, examples: int) -> None:
+    """Normalize summed gradients after AMP unscaling and apply one update."""
+    scaler.unscale_(optimizer)
+    for group in optimizer.param_groups:
+        for parameter in group["params"]:
+            if parameter.grad is not None:
+                parameter.grad.div_(examples)
+    scaler.step(optimizer)
+    scaler.update()
+    optimizer.zero_grad(set_to_none=True)
 
 
 def _evaluate(model: nn.Module, *, loader: DataLoader, device: torch.device) -> dict[str, float]:
@@ -372,7 +383,11 @@ def run_inference(
     )
 
     model = build_model(model_cfg.model, model_cfg.num_classes, image_size=image_size).to(device)
-    load_inference_weights(model, weights_path)
+    metadata = load_inference_weights(model, weights_path)
+    labels = resolve_class_labels(metadata, data_cfg.class_labels, model_cfg.num_classes)
+    expected_mapping = {label: index for index, label in labels.items()}
+    if dataset.class_to_idx != expected_mapping:
+        raise ValueError("Evaluation class mapping disagrees with checkpoint/configured labels")
 
     from .evaluation import evaluate_classifier
 
