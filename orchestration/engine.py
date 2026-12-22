@@ -27,15 +27,15 @@ from torch import nn, optim
 from torch.utils.data import DataLoader
 from torchvision import datasets
 
+from deepfake_detection.images import open_rgb
+
 from .config import ResolvedModelConfig as EngineConfig
 from .model_factory import build_model, resolve_image_size
 from .runtime import (
     CheckpointManager,
     RunContext,
-    load_inference_weights,
     require_num_classes,
     require_weights_path,
-    resolve_class_labels,
 )
 from .transforms import TransformSplitConfig, build_transforms
 
@@ -66,8 +66,12 @@ def build_dataloaders(
     train_tf = build_transforms(image_size, transforms_cfg.train, train=True)
     eval_tf = build_transforms(image_size, transforms_cfg.eval, train=False)
 
-    train_ds = datasets.ImageFolder(data_root / train_split, transform=train_tf)
-    val_ds = datasets.ImageFolder(data_root / val_split, transform=eval_tf)
+    train_ds = datasets.ImageFolder(
+        data_root / train_split, transform=train_tf, loader=open_rgb
+    )
+    val_ds = datasets.ImageFolder(
+        data_root / val_split, transform=eval_tf, loader=open_rgb
+    )
 
     for split_name, dataset in ((train_split, train_ds), (val_split, val_ds)):
         classes = getattr(dataset, "classes", None)
@@ -146,7 +150,12 @@ def train_model(
         model = model.to(memory_format=torch.channels_last)
     model = model.to(device)
 
-    ckpt = CheckpointManager(run_context, fingerprint=model_cfg.model_fingerprint)
+    from deepfake_detection.checkpoints import metadata_for
+
+    metadata = metadata_for(model_cfg, image_size, train_loader.dataset.class_to_idx)
+    ckpt = CheckpointManager(
+        run_context, fingerprint=model_cfg.model_fingerprint, metadata=metadata
+    )
     best_metric = float("-inf")
     best_epoch = 0
     start_epoch = 0
@@ -385,7 +394,9 @@ def run_inference(
     eval_tf = build_transforms(image_size, model_cfg.transforms.eval, train=False)
 
     split = model_cfg.inference.split or data_cfg.test_split
-    dataset = datasets.ImageFolder(Path(data_cfg.root) / split, transform=eval_tf)
+    dataset = datasets.ImageFolder(
+        Path(data_cfg.root) / split, transform=eval_tf, loader=open_rgb
+    )
     require_num_classes(dataset, model_cfg.num_classes, split=split)
     if len(dataset) == 0:
         raise FileNotFoundError(f"No images found under {dataset.root}")
@@ -404,13 +415,16 @@ def run_inference(
         persistent_workers=num_workers > 0,
     )
 
-    model = build_model(
-        model_cfg.model, model_cfg.num_classes, image_size=image_size
-    ).to(device)
-    metadata = load_inference_weights(model, weights_path)
-    labels = resolve_class_labels(
-        metadata, model_cfg.class_labels, model_cfg.num_classes
+    from deepfake_detection.detector import load_detector
+
+    detector = load_detector(
+        model_cfg,
+        image_size=image_size,
+        weights=weights_path,
+        labels=model_cfg.class_labels,
+        device=device,
     )
+    labels = detector.labels
     expected_mapping = {label: index for index, label in labels.items()}
     if dataset.class_to_idx != expected_mapping:
         raise ValueError(
@@ -422,7 +436,7 @@ def run_inference(
     val_path = Path(data_cfg.root).expanduser() / data_cfg.val_split
     validation = None
     if model_cfg.num_classes == 2 and val_path.is_dir() and split != data_cfg.val_split:
-        validation = datasets.ImageFolder(val_path, transform=eval_tf)
+        validation = datasets.ImageFolder(val_path, transform=eval_tf, loader=open_rgb)
         require_num_classes(validation, model_cfg.num_classes, split=data_cfg.val_split)
         if validation.class_to_idx != dataset.class_to_idx:
             raise ValueError("Validation and evaluation class mappings differ")
@@ -432,7 +446,7 @@ def run_inference(
         else None
     )
     return evaluate_classifier(
-        model, loader, val_loader, device, run_context, model_cfg.name, split
+        detector, loader, val_loader, device, run_context, model_cfg.name, split
     )
 
 

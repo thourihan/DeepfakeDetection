@@ -98,8 +98,7 @@ def architecture(identity: str) -> Architecture:
 def identity_for_model(config) -> str:
     kind = config.kind or "timm"
     if kind == "catalog":
-        architecture(config.id or "")
-        return config.id
+        return architecture(config.id or "").id
     if kind == "timm":
         if not config.id:
             raise ValueError("timm models require an 'id' field")
@@ -123,7 +122,7 @@ def identity_for_model(config) -> str:
             raise ValueError("Only catalogued FasterViT architectures are supported")
         return identity
     if config.builder == "orchestration.model_registry:build_timm":
-        return f"timm:{(config.kwargs or {}).get('model_name', '')}"
+        return architecture(f"timm:{(config.kwargs or {}).get('model_name', '')}").id
     raise ValueError(
         "Arbitrary import builders are retired; register an architecture in deepfake_detection.catalog"
     )
