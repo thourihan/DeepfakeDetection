@@ -409,7 +409,7 @@ def run_inference(
     ).to(device)
     metadata = load_inference_weights(model, weights_path)
     labels = resolve_class_labels(
-        metadata, data_cfg.class_labels, model_cfg.num_classes
+        metadata, model_cfg.class_labels, model_cfg.num_classes
     )
     expected_mapping = {label: index for index, label in labels.items()}
     if dataset.class_to_idx != expected_mapping:

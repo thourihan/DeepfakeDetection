@@ -30,6 +30,7 @@ class ResolvedModelConfig:
     transforms: TransformSplitConfig
     output_dir: Path
     num_classes: int
+    class_labels: dict[str, str] | None = None
 
     @property
     def model_fingerprint(self) -> dict[str, Any]:
@@ -124,6 +125,9 @@ def merge_model_config(
         transforms=transforms,
         output_dir=output_dir,
         num_classes=cfg.num_classes or data_cfg.num_classes,
+        class_labels=cfg.class_labels
+        if cfg.class_labels is not None
+        else data_cfg.class_labels,
     )
 
 

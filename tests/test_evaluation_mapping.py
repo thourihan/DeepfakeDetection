@@ -10,17 +10,32 @@ torch = pytest.importorskip("torch")
 
 
 @pytest.mark.parametrize(
-    "metadata,configured,folders,valid",
+    "metadata,configured,per_model,folders,valid",
     [
-        ({"fake": 0, "real": 1}, None, ("fake", "real"), True),
-        ({"real": 0, "fake": 1}, None, ("fake", "real"), False),
-        ({"cat": 0, "dog": 1}, None, ("fake", "real"), False),
-        (None, {"0": "fake", "1": "real"}, ("fake", "real"), True),
-        (None, None, ("fake", "real"), False),
+        ({"fake": 0, "real": 1}, None, None, ("fake", "real"), True),
+        ({"real": 0, "fake": 1}, None, None, ("fake", "real"), False),
+        ({"cat": 0, "dog": 1}, None, None, ("fake", "real"), False),
+        (None, {"0": "fake", "1": "real"}, None, ("fake", "real"), True),
+        (None, None, None, ("fake", "real"), False),
+        (None, None, {"0": "fake", "1": "real"}, ("fake", "real"), True),
+        (
+            None,
+            {"0": "cat", "1": "dog"},
+            {"0": "fake", "1": "real"},
+            ("fake", "real"),
+            True,
+        ),
+        (
+            {"real": 0, "fake": 1},
+            None,
+            {"0": "fake", "1": "real"},
+            ("fake", "real"),
+            False,
+        ),
     ],
 )
 def test_evaluation_rejects_wrong_checkpoint_mapping(
-    tmp_path, monkeypatch, metadata, configured, folders, valid
+    tmp_path, monkeypatch, metadata, configured, per_model, folders, valid
 ):
     from PIL import Image
 
@@ -52,6 +67,7 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
         "models": {
             "test": {
                 "model": {"id": "resnet18"},
+                **({"class_labels": per_model} if per_model is not None else {}),
                 "inference": {"weights": str(weights)},
                 "output_dir": str(tmp_path / "runs"),
             }
