@@ -32,7 +32,18 @@ all three released model topologies, score/CAM parity and hook cleanup, EXIF
 image/dataset parity, valid JSON CLI output, and exact interrupted-versus-full
 training comparison with stochastic transforms and dropout. Editable installation
 and the console CLI were verified outside the checkout. Ruff and whitespace
-checks passed. These checks establish behavior, not detector calibration or
+checks passed. The installed weight command verified the pinned cache, and an installed CLI
+Grad-CAM prediction outside the checkout produced JSON/PNG exports and correctly
+reported CPU fallback for a requested CUDA device.
+
+Source metrics after this cleanup: 2,793 physical production-Python lines in 27
+files, and 2,619 test lines in 24 files (including support/fixtures). The audit
+baseline was 2,546 production lines and 1,667 test lines. Removed legacy paths
+accounted for 448 deleted lines; new metadata, state validation and explicit
+interfaces account for the net increase. Ownership and behavioral coverage, not
+a lower total line count, are the cleanup goal.
+
+These checks establish behavior, not detector calibration or
 benchmark accuracy. No GPU execution is claimed.
 
 See [configuration](configuration.md), [checkpoint format](checkpoints.md),
