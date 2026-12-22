@@ -11,10 +11,11 @@ def test_cuda_scores_match_cpu():
         pytest.skip("CUDA unavailable")
     import copy
 
-    from orchestration.model_factory import ModelBuildConfig, build_model
+    from deepfake_detection.catalog import build_model
+    from deepfake_detection.settings import DetectorSettings
 
     torch.manual_seed(0)
-    cpu = build_model(ModelBuildConfig(id="resnet18", pretrained=False), 2).eval()
+    cpu = build_model(DetectorSettings(architecture="timm:resnet18")).eval()
     gpu = copy.deepcopy(cpu).cuda()
     image = torch.randn(1, 3, 64, 64)
     with torch.inference_mode():

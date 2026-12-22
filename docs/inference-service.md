@@ -14,7 +14,7 @@ the weights listed in the README (or explicitly enable downloads as below):
 from deepfake_detection import InferenceService
 from deepfake_detection.visualization import save_result
 
-service = InferenceService.from_config("config/inference.yaml", device="cpu")
+service = InferenceService.from_config("config/predict.yaml", device="cpu")
 result = service.predict("docs/images/donald-trump-real.jpg")
 for prediction in result.predictions:
     print(prediction.model_name, prediction.label, prediction.confidence)
@@ -26,11 +26,11 @@ print(result.to_dict())  # JSON-ready scores and labels, without image arrays
 save_result(result, "outputs/inference")  # explicitly write JSON and a comparison PNG
 ```
 
-To load several models, override the YAML selection:
+To load several models, install `.[models]` and override the YAML selection:
 
 ```python
 service = InferenceService.from_config(
-    "config/inference.yaml",
+    "config/predict.yaml",
     models=["efficientformerv2_s1", "efficientnet_b3", "faster_vit_2_224"],
 )
 # All three detectors run. Each checkpoint must already exist locally.
@@ -64,7 +64,7 @@ and model memory. Avoid wrapping service construction in `torch.inference_mode()
 python inference.py --image docs/images/donald-trump-real.jpg
 python inference.py --image image1.jpg image2.jpg --models efficientformerv2_s1 efficientnet_b3 --device cpu
 python inference.py --image image1.jpg --no-cam --output-dir outputs/scores
-python web_ui.py --config config/inference.yaml
+python web_ui.py --config config/predict.yaml
 ```
 
 The image CLI prints one JSON object per image and explicitly exports result
@@ -73,7 +73,7 @@ saved as PNGs; score-only calls save JSON alone. Filenames are unique per export
 
 Prediction itself does not create files, launch a UI, or require a dataset.
 Initialization may explicitly download weights when download_missing=True. It
-imports neither Gradio nor the training engine. Score-only prediction also avoids
+imports neither Gradio nor the training implementation. Score-only prediction also avoids
 importing the CAM library. The existing `data.root` config field is accepted for
 compatibility but no dataset is read during image prediction.
 
@@ -90,23 +90,24 @@ back to CPU with a warning when CUDA is unavailable; `device="cpu"` is explicit.
 
 New training checkpoints include `class_to_idx`, the mapping used by ImageFolder.
 The service derives each model's output labels from its checkpoint, so reversed
-class indices across models are handled correctly. Explicit `data.class_labels`
+class indices across models are handled correctly. Explicit model `labels` (or legacy `data.class_labels`)
 must agree with checkpoint metadata and cover every output index exactly once.
 
 Older checkpoints and raw state dictionaries have no class metadata. Set their
 mapping explicitly, for example for the released binary classifiers:
 
 ```yaml
-data:
-  root: data/unused_for_image_inference
-  num_classes: 2
-  class_labels: {"0": fake, "1": real}
+models:
+  detector:
+    architecture: efficientformerv2_s1
+    weights: weights/efficientformerv2_s1.pth
+    labels: {"0": fake, "1": real}
 ```
 
 The supplied release inference config includes this mapping. Custom legacy
 checkpoints require the mapping actually used during their training. The service
 rejects missing, malformed, or conflicting labels instead of guessing fake/real.
-The labeled evaluation engine's saved-class-mapping verification and training
+Evaluation verifies saved class mappings. Training
 resume uses an explicit checkpoint path; see [training lifecycle](training.md).
 
 ## UI integration
@@ -123,7 +124,7 @@ Normal service construction is offline. To download missing compatible release
 weights at initialization:
 
 ```python
-service = InferenceService.from_config("config/inference.yaml", download_missing=True)
+service = InferenceService.from_config("config/predict.yaml", download_missing=True)
 ```
 
 The CLI/UI equivalent is `--download-weights`. To download or verify selected

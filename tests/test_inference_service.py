@@ -18,9 +18,10 @@ torch = pytest.importorskip("torch")
 
 @pytest.fixture
 def configured_service(tmp_path):
-    from orchestration.model_factory import ModelBuildConfig, build_model
+    from deepfake_detection.catalog import build_model
+    from deepfake_detection.settings import DetectorSettings
 
-    model = build_model(ModelBuildConfig(id="resnet18", pretrained=False), 2)
+    model = build_model(DetectorSettings(architecture="timm:resnet18"))
     weights = tmp_path / "trained.ckpt"
     # Reversed indices deliberately differ from the old fake/real convention.
     torch.save(
@@ -62,7 +63,7 @@ def test_cached_models_subsets_and_serializable_scores(configured_service, monke
     calls = []
 
     def build(*args, **kwargs):
-        assert args[0].pretrained is False
+        assert kwargs["pretrained"] is False
         calls.append(1)
         return original(*args, **kwargs)
 
@@ -230,9 +231,9 @@ def test_released_models_through_public_service(name, release_config):
     from deepfake_detection import InferenceService
 
     cfg = release_config
-    from orchestration.config import load_config
+    from deepfake_detection.settings import load_config
 
-    if not (ROOT / load_config(cfg).models[name].inference.weights).is_file():
+    if not (ROOT / load_config(cfg).models[name].weights).is_file():
         pytest.skip(
             "Download release weights to verify the public service with this artifact"
         )
@@ -323,3 +324,49 @@ def test_each_model_keeps_its_own_checkpoint_class_order(configured_service, tmp
 
 
 pytestmark = pytest.mark.integration
+
+
+def test_prediction_config_bypasses_legacy_adapter(configured_service, monkeypatch):
+    """Normal prediction must never fabricate dataset or training settings."""
+    from PIL import Image
+
+    from deepfake_detection import InferenceService
+    from deepfake_detection.settings import load_config
+
+    path, _ = configured_service
+    image = Image.new("RGB", (80, 80), "red")
+    expected = InferenceService.from_config(path, models=["small"]).predict(
+        image, gradcam=False
+    )
+    legacy = load_config(path).models["small"]
+    raw = {
+        "mode": "predict",
+        "device": "cpu",
+        "models": {
+            "small": {
+                "architecture": legacy.architecture,
+                "weights": legacy.weights,
+                "labels": legacy.labels,
+                "image_size": legacy.image_size,
+            }
+        },
+    }
+    path.write_text(json.dumps(raw))
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("Dataset-free prediction entered the legacy config adapter")
+
+    monkeypatch.setattr(
+        "orchestration.config_schema._Legacy.model_validate", unexpected
+    )
+    config = load_config(path)
+    assert not hasattr(config, "data")
+    assert config.models["small"].training is None
+    assert (
+        InferenceService(config).predict(image, gradcam=False).to_dict()
+        == expected.to_dict()
+    )
+    assert (
+        InferenceService.from_config(path).predict(image, gradcam=False).to_dict()
+        == expected.to_dict()
+    )

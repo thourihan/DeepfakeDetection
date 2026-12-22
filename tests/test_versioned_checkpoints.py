@@ -77,16 +77,23 @@ def test_architecture_aliases_are_compatible(tmp_path, metadata, stored, configu
 
 
 def test_all_supported_build_forms_use_canonical_identity():
-    from deepfake_detection.catalog import identity_for_model
-    from orchestration.model_factory import ModelBuildConfig
+    from orchestration.config_schema import OrchestratorConfig
 
     forms = [
-        ModelBuildConfig(kind="timm", id="efficientformerv2_s1"),
-        ModelBuildConfig(kind="catalog", id="timm:efficientformerv2_s1"),
-        ModelBuildConfig(
-            kind="import",
-            builder="orchestration.model_registry:build_timm",
-            kwargs={"model_name": "efficientformerv2_s1"},
-        ),
+        {"kind": "timm", "id": "efficientformerv2_s1"},
+        {"kind": "catalog", "id": "timm:efficientformerv2_s1"},
+        {
+            "kind": "import",
+            "builder": "orchestration.model_registry:build_timm",
+            "kwargs": {"model_name": "efficientformerv2_s1"},
+        },
     ]
-    assert {identity_for_model(form) for form in forms} == {"efficientformerv2_s1"}
+    identities = {
+        OrchestratorConfig.model_validate(
+            {"data": {"root": "unused"}, "models": {"one": {"model": form}}}
+        )
+        .models["one"]
+        .architecture
+        for form in forms
+    }
+    assert identities == {"efficientformerv2_s1"}

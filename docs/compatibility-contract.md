@@ -109,3 +109,10 @@ public service. Existing checkpoint, download, real-artifact, concurrency, CLI/U
 training/evaluation and import-boundary tests remain part of the protection set.
 
 Legacy cleanup: the unused orchestration.train_env module, internal trainers.imagefolder_classifier shim, orphan test.patch and unused transform helper are retired. Use the public InferenceService or the documented training/evaluation scripts.
+
+The deletion-focused follow-up (#80) retires the internal factory, builder registry,
+engine facade and generic orchestrator. Legacy config inputs still normalize at
+the boundary; modern prediction uses resolved settings directly. The service,
+results and documented root-script entrypoints remain supported. Optional model
+backends and training output dependencies use `models`/`train` extras; the full
+requirements profile retains every existing capability.

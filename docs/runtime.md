@@ -1,17 +1,22 @@
 # Runtime ownership
 
-`deepfake_detection.detector.LoadedDetector` owns one model, transform, class
-mapping and device. `load_detector` constructs it from resolved settings and
-loads checkpoints without network access. `probabilities` is the single guarded
-logit-to-softmax path for both image prediction and dataset evaluation. Grad-CAM
-uses its catalogued target and always removes hooks and gradients afterward.
+- `deepfake_detection.settings` validates/resolves model settings; only historical
+  inputs pass through `orchestration.config_schema`.
+- `catalog.build_model` constructs models. There is no second builder registry.
+- `detector.LoadedDetector` owns a model, transform, labels, device, scores and
+  Grad-CAM. Image prediction and dataset evaluation use its guarded softmax path.
+- `InferenceService` owns selection, cached detectors, shared RGB/EXIF decoding and
+  request locking. Results and visualization remain presentation-only objects.
+- `orchestration.weights` validates full download plans before any side effects;
+  loading itself never downloads. Existing user checkpoints are preserved.
+- The CLI calls `training.train_model` or `evaluation.evaluate_model` directly.
+  `RunContext.create` owns run directories/snapshots; checkpoint publication and
+  resume validation remain in `runtime`. There is no generic mode dispatcher.
 
-`InferenceService` owns ordered selection, cached detectors, image decoding and
-request serialization. It normalizes images with the same `open_rgb` decoder
-used by ImageFolder evaluation. Prediction results live in `results.py`; exports
-and UI rendering remain adapters around those objects.
+The public commands are documented in [cli.md](cli.md); settings and legacy input
+migration are in [configuration.md](configuration.md). Training controls and full
+state restoration are documented in [training.md](training.md).
 
-Weight preparation is separate: `orchestration.weights.prepare_weights` validates
-a full download plan before any download. Service opt-in and weight commands use
-that same plan. Existing user checkpoints are preserved by default; explicit
-release verification checks the pinned artifact instead.
+Historical cleanup plans/status reports are archived in
+[tracker #55](https://github.com/thourihan/DeepfakeDetection/issues/55).
+The deletion-focused follow-up is [#80](https://github.com/thourihan/DeepfakeDetection/issues/80).

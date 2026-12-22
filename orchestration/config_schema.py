@@ -1,59 +1,31 @@
+"""Historical YAML input adapter. Runtime code uses resolved detector settings."""
+
 from __future__ import annotations
 
-from typing import Any
+from pydantic import Field, model_validator
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from deepfake_detection.catalog import architecture
+from deepfake_detection.settings import (
+    DataConfig,
+    DatasetSettings,
+    DetectorSettings,
+    StrictSettings,
+    TrainingConfig,
+)
 
-from .model_factory import ModelBuildConfig
 from .transforms import TransformSplitConfig
 
 
-class DataConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    root: str = Field(..., description="Root directory for the dataset.")
-    train_split: str = "train"
-    val_split: str = "val"
-    test_split: str = "test"
-    num_classes: int = Field(2, ge=2)
-    img_size: int = Field(224, gt=0)
-    class_labels: dict[str, str] | None = None
-
-
-class TrainingConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    epochs: int = Field(10, gt=0)
-    batch_size: int = Field(64, gt=0)
-    num_workers: int = Field(4, ge=0)
-    lr: float = Field(1e-3, ge=0)
-    weight_decay: float = Field(1e-4, ge=0)
+class _Build(StrictSettings):
+    kind: str | None = None
+    id: str | None = None
+    builder: str | None = None
+    pretrained: bool | None = None
     img_size: int | None = Field(None, gt=0)
-    resume: str | None = None
-    accum_steps: int | None = Field(None, gt=0)
-    early_stop_patience: int | None = Field(None, gt=0)
-
-    @field_validator("resume", mode="before")
-    @classmethod
-    def explicit_resume(cls, value):
-        if value is not None and (
-            not isinstance(value, str)
-            or not value.strip()
-            or value.lower() in {"auto", "true", "false", "yes", "no", "1", "0"}
-        ):
-            raise ValueError(
-                "resume must be an explicit checkpoint path or null; auto/boolean resume is retired"
-            )
-        return value
-
-    # Head-only warmup: freeze all params except the classifier head, train for
-    # this many epochs at lr, then unfreeze and continue.  Set to 0 to skip.
-    warmup_epochs: int = Field(0, ge=0)
+    kwargs: dict | None = None
 
 
-class InferenceConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class _Inference(StrictSettings):
     weights: str | None = None
     split: str | None = None
     batch_size: int | None = Field(None, gt=0)
@@ -61,72 +33,137 @@ class InferenceConfig(BaseModel):
     img_size: int | None = Field(None, gt=0)
 
 
-class DefaultsConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    model: ModelBuildConfig | None = None
+class _Defaults(StrictSettings):
+    model: _Build | None = None
     training: TrainingConfig | None = None
-    inference: InferenceConfig | None = None
+    inference: _Inference | None = None
     transforms: TransformSplitConfig | None = None
 
-    @field_validator("transforms", mode="before")
-    @classmethod
-    def _coerce_transforms(cls, v: Any) -> Any:
-        if isinstance(v, dict):
-            return TransformSplitConfig.from_dict(v)
-        return v
 
-
-class ModelConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    model: ModelBuildConfig
+class _Entry(_Defaults):
+    model: _Build
     output_dir: str | None = None
-    transforms: TransformSplitConfig | None = None
-    training: TrainingConfig | None = None
-    inference: InferenceConfig | None = None
     class_labels: dict[str, str] | None = None
     num_classes: int | None = Field(None, ge=2)
     display_name: str | None = None
     label: str | None = None
 
-    @field_validator("transforms", mode="before")
-    @classmethod
-    def _coerce_transforms(cls, v: Any) -> Any:
-        if isinstance(v, dict):
-            return TransformSplitConfig.from_dict(v)
-        return v
 
-
-class OrchestratorConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
+class _Legacy(StrictSettings):
     seed: int | None = None
     device: str | None = None
     data: DataConfig
-    defaults: DefaultsConfig | None = None
-    models: dict[str, ModelConfig]
+    defaults: _Defaults | None = None
+    models: dict[str, _Entry]
     selection: list[str] | None = None
 
-    @field_validator("models")
+
+def _merge(default, override, *, exclude_none=False):
+    return {
+        **(
+            default.model_dump(exclude_unset=True, exclude_none=exclude_none)
+            if default
+            else {}
+        ),
+        **(
+            override.model_dump(exclude_unset=True, exclude_none=exclude_none)
+            if override
+            else {}
+        ),
+    }
+
+
+def _identity(build: dict) -> str:
+    kind = build.get("kind") or "timm"
+    kwargs = build.get("kwargs") or {}
+    if kind == "catalog":
+        return architecture(build.get("id") or "").id
+    if kind == "timm":
+        if not build.get("id"):
+            raise ValueError("timm models require an 'id' field")
+        return architecture("timm:" + build["id"]).id
+    if kind != "import":
+        raise ValueError(f"Unknown model kind: {kind}")
+    builder = build.get("builder")
+    if builder == "orchestration.model_registry:build_timm":
+        return architecture("timm:" + kwargs.get("model_name", "")).id
+    known = {
+        "orchestration.model_registry:build_released_efficientnet": "efficientnet_b3_legacy",
+        "orchestration.model_registry:build_fastervit": "faster_vit_2_224",
+    }
+    if builder not in known:
+        raise ValueError(
+            "Arbitrary import builders are retired; register an architecture in deepfake_detection.catalog"
+        )
+    identity = known[builder]
+    if (
+        identity == "faster_vit_2_224"
+        and kwargs.get("model_name", identity) != identity
+    ):
+        raise ValueError("Only catalogued FasterViT architectures are supported")
+    return identity
+
+
+class OrchestratorConfig(DatasetSettings):
+    """Accept old configs once at the boundary, including existing Python callers."""
+
+    @model_validator(mode="before")
     @classmethod
-    def _ensure_models_not_empty(
-        cls, value: dict[str, ModelConfig]
-    ) -> dict[str, ModelConfig]:
-        if not value:
-            msg = "config.models cannot be empty"
-            raise ValueError(msg)
-        return value
-
-    @model_validator(mode="after")
-    def _normalize_selection(self) -> OrchestratorConfig:
-        models = self.models or {}
-        if self.selection is None:
-            self.selection = list(models.keys())
-            return self
-
-        missing = [name for name in self.selection if name not in models]
-        if missing:
-            msg = f"selection references unknown models: {', '.join(missing)}"
-            raise ValueError(msg)
-        return self
+    def legacy(cls, raw):
+        if isinstance(raw, dict) and raw.get("mode") == "dataset":
+            return raw
+        old = _Legacy.model_validate(raw)
+        defaults = old.defaults or _Defaults()
+        models = {}
+        for name, entry in old.models.items():
+            build = _merge(defaults.model, entry.model, exclude_none=True)
+            training = TrainingConfig(**_merge(defaults.training, entry.training))
+            inference = _Inference(**_merge(defaults.inference, entry.inference))
+            transforms = (
+                (defaults.transforms or TransformSplitConfig()).merge_over(
+                    entry.transforms
+                )
+                if entry.transforms
+                else defaults.transforms or TransformSplitConfig()
+            )
+            kwargs = dict(build.get("kwargs") or {})
+            identity = _identity(build)
+            # Preserve historical precedence, resolving both phase sizes exactly once.
+            base_size = (
+                build.get("img_size") or kwargs.get("img_size") or old.data.img_size
+            )
+            train_size = training.img_size or base_size
+            pretrained = bool(
+                kwargs.pop("pretrained", build.get("pretrained") or False)
+            )
+            kwargs.pop("model_name", None)
+            models[name] = DetectorSettings(
+                architecture=identity,
+                kwargs=kwargs,
+                pretrained=pretrained,
+                weights=inference.weights,
+                labels=entry.class_labels
+                if entry.class_labels is not None
+                else old.data.class_labels,
+                num_classes=entry.num_classes or old.data.num_classes,
+                image_size=inference.img_size or train_size,
+                train_image_size=train_size,
+                preprocessing=transforms.eval,
+                train_preprocessing=transforms.train,
+                training=training,
+                output_dir=entry.output_dir or f"runs/{name}",
+                display_name=entry.display_name or entry.label or name,
+                batch_size=inference.batch_size or training.batch_size,
+                num_workers=inference.num_workers
+                if inference.num_workers is not None
+                else training.num_workers,
+                split=inference.split or old.data.test_split,
+            )
+        return {
+            "mode": "dataset",
+            "data": old.data,
+            "seed": old.seed,
+            "device": old.device,
+            "models": models,
+            "selection": old.selection,
+        }

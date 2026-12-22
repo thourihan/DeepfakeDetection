@@ -4,14 +4,15 @@ import pytest
 import torch
 from pydantic import ValidationError
 
-from orchestration.config_schema import TrainingConfig
-from orchestration.orchestrator import orchestrate
+from deepfake_detection.settings import TrainingConfig
 from orchestration.runtime import (
     CheckpointManager,
     apply_seed,
     capture_rng,
     restore_rng,
 )
+
+from .support import run_dataset
 
 
 @pytest.mark.parametrize("resume", [True, False, "auto", "true", "", "yes"])
@@ -71,7 +72,7 @@ def test_interrupted_resume_matches_uninterrupted(
         return raw
 
     config(tmp_path / "full")
-    orchestrate(path, mode="training")
+    run_dataset(path, mode="training")
     full_path = next((tmp_path / "full").rglob("latest.ckpt"))
     full = torch.load(full_path, weights_only=True)
     config(tmp_path / "partial")
@@ -87,7 +88,7 @@ def test_interrupted_resume_matches_uninterrupted(
 
     monkeypatch.setattr(CheckpointManager, "save", interrupted)
     with pytest.raises(InterruptedError):
-        orchestrate(path, mode="training")
+        run_dataset(path, mode="training")
     checkpoint = next((tmp_path / "partial").rglob("latest.ckpt"))
     monkeypatch.setattr(CheckpointManager, "save", save)
     raw = config(tmp_path / "resumed")
@@ -105,7 +106,7 @@ def test_interrupted_resume_matches_uninterrupted(
         return original_epoch(*args, **kwargs)
 
     monkeypatch.setattr(training, "_run_epoch", tracked_epoch)
-    orchestrate(path, mode="training")
+    run_dataset(path, mode="training")
     assert len(calls) == 2, "resume must not rerun warmup or completed epochs"
     resumed = torch.load(
         next((tmp_path / "resumed").rglob("latest.ckpt")), weights_only=True
@@ -137,18 +138,16 @@ def test_interrupted_resume_matches_uninterrupted(
 
 
 def test_run_directories_do_not_collide(tmp_path, write_config):
-    from orchestration.config import load_config, merge_model_config
-    from orchestration.orchestrator import create_run_context
+    from deepfake_detection.settings import load_config
+    from orchestration.runtime import RunContext
 
     path = tmp_path / "cfg.json"
     write_config(path, data_root=tmp_path / "data", output_root=tmp_path / "runs")
     config = load_config(path)
     name = config.selection[0]
-    settings = merge_model_config(
-        name, cfg=config.models[name], defaults=config.defaults, data_cfg=config.data
-    )
-    first = create_run_context(settings, torch.device("cpu"), 1)
-    second = create_run_context(settings, torch.device("cpu"), 1)
+    settings = config.models[name]
+    first = RunContext.create(settings, config.data, torch.device("cpu"), 1)
+    second = RunContext.create(settings, config.data, torch.device("cpu"), 1)
     assert first.run_dir != second.run_dir
     assert first.run_dir.is_dir() and second.run_dir.is_dir()
 
@@ -238,10 +237,10 @@ def test_resume_preserves_historical_best_weights(
 
         monkeypatch.setattr(CheckpointManager, "save", interrupt_after_second_epoch)
         with pytest.raises(InterruptedError):
-            orchestrate(path, mode="training")
+            run_dataset(path, mode="training")
         monkeypatch.setattr(CheckpointManager, "save", save)
     else:
-        orchestrate(path, mode="training")
+        run_dataset(path, mode="training")
     latest = next((tmp_path / "original").rglob("latest.ckpt"))
     best = latest.with_name("best.ckpt")
     original_best = torch.load(best, weights_only=True)
@@ -262,10 +261,10 @@ def test_resume_preserves_historical_best_weights(
             original_best["epoch"] = 99
             torch.save(original_best, best)
         with pytest.raises(ValueError, match="historical best|Historical best"):
-            orchestrate(path, mode="training")
+            run_dataset(path, mode="training")
         assert not list((tmp_path / "resumed").rglob("best.ckpt"))
         return
-    orchestrate(path, mode="training")
+    run_dataset(path, mode="training")
     preserved_path = next((tmp_path / "resumed").rglob("best.ckpt"))
     preserved = torch.load(preserved_path, weights_only=True)
     assert preserved["epoch"] == 0

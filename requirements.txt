@@ -1,3 +1,2 @@
-# Full runtime, including the current web UI. For headless usage choose
-# requirements-inference.txt instead. Select CPU/CUDA PyTorch first (README.md).
--r requirements-ui.txt
+# Full runtime; pyproject.toml owns dependency versions.
+.[ui,models,train]

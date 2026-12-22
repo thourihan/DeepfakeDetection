@@ -1,7 +1,10 @@
 # Commands
 
-Install with `python -m pip install -e '.[ui,test]'`, or omit extras for the core
-runtime. The console entrypoint and `python -m deepfake_detection` are equivalent.
+Install with `python -m pip install -e '.[ui,models,train,test]'`, or omit extras for the core
+runtime. Add `ui` for Gradio, `models` for released EfficientNet/FasterViT, and
+`train` for training terminal output. `requirements.txt` retains the full profile;
+headless/UI requirement files select the smaller core/UI profiles.
+The console entrypoint and `python -m deepfake_detection` are equivalent.
 
 ```bash
 deepfake-detection weights --config config/predict.yaml

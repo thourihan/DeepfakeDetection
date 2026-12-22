@@ -68,11 +68,6 @@ class TransformSplitConfig(BaseModel):
         random_flip=False,
     )
 
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> TransformSplitConfig:
-        """Parse a raw YAML mapping into a typed split config."""
-        return cls.model_validate(raw)
-
     def merge_over(self, other: TransformSplitConfig) -> TransformSplitConfig:
         """Return a new config where *other* overrides fields set in *self*.
 
@@ -80,26 +75,10 @@ class TransformSplitConfig(BaseModel):
         through to the values in *self*, giving a proper deep merge instead of
         the previous shallow ``dict.update``.
         """
-        train_merged = {
-            **self.train.model_dump(),
-            **(
-                other.train.model_dump(exclude_unset=True)
-                if "train" in other.model_fields_set
-                else {}
-            ),
-        }
-        eval_merged = {
-            **self.eval.model_dump(),
-            **(
-                other.eval.model_dump(exclude_unset=True)
-                if "eval" in other.model_fields_set
-                else {}
-            ),
-        }
-        return TransformSplitConfig(
-            train=TransformConfig(**train_merged),
-            eval=TransformConfig(**eval_merged),
-        )
+        merged = self.model_dump()
+        for split, flags in other.model_dump(exclude_unset=True).items():
+            merged[split].update(flags)
+        return TransformSplitConfig.model_validate(merged)
 
 
 # ---------------------------------------------------------------------------

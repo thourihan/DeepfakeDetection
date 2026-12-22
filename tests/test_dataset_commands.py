@@ -12,7 +12,7 @@ import pytest
 torch = pytest.importorskip("torch")
 pytest.importorskip("PIL")
 
-from orchestration.orchestrator import orchestrate  # noqa: E402
+from .support import run_dataset  # noqa: E402
 
 
 def _latest_run_dir(model_run_root: Path) -> Path:
@@ -31,7 +31,7 @@ def test_orchestrator_train_then_infer(
     output_root = tmp_path / "runs"
     write_config(config_path, data_root=dataset_root, output_root=output_root)
 
-    orchestrate(config_path, mode="training")
+    run_dataset(config_path, mode="training")
 
     model_root = output_root / "model_under_test"
     training_dir = _latest_run_dir(model_root)
@@ -47,7 +47,7 @@ def test_orchestrator_train_then_infer(
         output_root=output_root,
         weights=best_ckpt,
     )
-    orchestrate(config_path, mode="inference")
+    run_dataset(config_path, mode="inference")
 
     inference_dir = _latest_run_dir(model_root)
     metrics_path = inference_dir / "logs" / "metrics.json"

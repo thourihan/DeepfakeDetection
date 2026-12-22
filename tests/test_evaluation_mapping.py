@@ -39,7 +39,7 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
 ):
     from PIL import Image
 
-    from orchestration.orchestrator import orchestrate
+    from .support import run_dataset
 
     model = torch.nn.Sequential(torch.nn.Flatten(), torch.nn.Linear(3 * 32 * 32, 2))
     for split in ("val", "test"):
@@ -75,7 +75,9 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
     }
     config = tmp_path / "config.json"
     config.write_text(json.dumps(cfg))
-    monkeypatch.setattr("deepfake_detection.detector.build_model", lambda *a, **kw: model)
+    monkeypatch.setattr(
+        "deepfake_detection.detector.build_model", lambda *a, **kw: model
+    )
     observed = []
 
     def evaluate(*args):
@@ -84,9 +86,9 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
 
     monkeypatch.setattr("orchestration.evaluation.evaluate_classifier", evaluate)
     if valid:
-        orchestrate(config, mode="inference")
+        run_dataset(config, mode="inference")
         assert observed == [1]
     else:
         with pytest.raises(ValueError, match="mapping|metadata|conflicts"):
-            orchestrate(config, mode="inference")
+            run_dataset(config, mode="inference")
         assert not observed
