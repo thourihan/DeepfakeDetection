@@ -132,9 +132,9 @@ def test_service_downloads_only_missing_selected_weights(tmp_path, monkeypatch):
 
     monkeypatch.setattr("orchestration.weights.urlopen", response)
     monkeypatch.setattr(
-        "deepfake_detection.service.artifact_for_model", lambda *a: artifact(payload)
+        "orchestration.weights.artifact_for_model", lambda *a: artifact(payload)
     )
-    monkeypatch.setattr("deepfake_detection.service.build_model", build)
+    monkeypatch.setattr("deepfake_detection.detector.build_model", build)
     existing = tmp_path / "existing.pth"
     existing.write_bytes(payload)
     missing = tmp_path / "missing.pth"

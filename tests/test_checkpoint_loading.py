@@ -89,7 +89,7 @@ def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
     def unexpected_build(*args, **kwargs):
         pytest.fail("Model was built without trained weights")
 
-    monkeypatch.setattr("deepfake_detection.service.build_model", unexpected_build)
+    monkeypatch.setattr("deepfake_detection.detector.build_model", unexpected_build)
     with pytest.raises(ValueError, match="requires trained weights"):
         web_ui.initialize_from_config(path)
 

@@ -124,30 +124,45 @@ def download_config_weights(
     uses missing_only=True to preserve arbitrary existing trained checkpoints.
     """
     from .config import load_config, merge_model_config, select_models
-    from .model_factory import resolve_image_size
-    from .runtime import require_weights_path
 
     cfg = load_config(Path(config_path))
     names = select_models(
         cfg.selection if models is None else models, tuple(cfg.models)
     )
-    plan = []
-    for name in names:
-        resolved = merge_model_config(
+    resolved = {
+        name: merge_model_config(
             name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data
         )
-        if not resolved.inference.weights:
+        for name in names
+    }
+    return prepare_weights(
+        cfg, resolved, download_missing=True, verify_existing=not missing_only
+    )
+
+
+def prepare_weights(
+    cfg, resolved, *, download_missing: bool, verify_existing: bool = False
+):
+    """Validate the complete selected plan before any download; never build models."""
+    from .model_factory import resolve_image_size
+    from .runtime import require_weights_path
+
+    plan = []
+    for name, settings in resolved.items():
+        if not settings.inference.weights:
             require_weights_path(None)
-        path = Path(resolved.inference.weights).expanduser()
-        if missing_only and path.is_file():
+        path = Path(settings.inference.weights).expanduser()
+        if path.is_file() and not verify_existing:
             plan.append((path, None))
             continue
+        if not download_missing:
+            require_weights_path(path)
         validate_release_labels(cfg.models[name].class_labels or cfg.data.class_labels)
         artifact = artifact_for_model(
-            resolved.model,
-            resolved.num_classes,
+            settings.model,
+            settings.num_classes,
             resolve_image_size(
-                resolved.model, resolved.training, resolved.inference, cfg.data
+                settings.model, settings.training, settings.inference, cfg.data
             ),
         )
         plan.append((path, artifact))
