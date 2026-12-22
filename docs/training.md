@@ -11,6 +11,10 @@ records the parent checkpoint through its resolved configuration. Resume restore
 model, optimizer, scheduler, scaler, epoch, best metric, patience counter, and
 Python/NumPy/Torch CPU/CUDA RNG state before further training. It does not repeat
 warmup or download ImageNet initialization. Save files publish atomically.
+The new run also preserves the historical `best.ckpt`, even if no resumed epoch
+improves or no epochs remain. Keep `best.ckpt` beside `latest.ckpt` when moving
+checkpoints: a latest checkpoint from a later epoch cannot stand in for the best
+weights. A missing or inconsistent companion fails clearly before training.
 
 Resume requires a complete new-format training checkpoint and the original data,
 preprocessing, schedule, seed and training controls. Keep the planned total epoch

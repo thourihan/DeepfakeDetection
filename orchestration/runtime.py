@@ -189,12 +189,43 @@ class CheckpointManager:
             raise ValueError(
                 "Checkpoint training settings/topology mismatch. Resume with the original schedule, data, transforms and controls"
             )
+        best_state = self._historical_best(path, state, signature)
+        # Check the companion weights too, before publishing them in this run.
+        model.load_state_dict(best_state["model"], strict=True)
         model.load_state_dict(state["model"], strict=True)
         optimizer.load_state_dict(state["optimizer"])
         scheduler.load_state_dict(state["scheduler"])
         scaler.load_state_dict(state["scaler"])
         restore_rng(state["rng"])
+        atomic_save(best_state, self.best_path)
         return state
+
+    def _historical_best(self, path: Path, state: dict, signature: dict) -> dict:
+        """Preserve the actual best epoch, never relabel a later latest checkpoint."""
+        from deepfake_detection.checkpoints import read_payload
+
+        if state["epoch"] == state["best_epoch"]:
+            best = state
+        else:
+            companion = path.with_name("best.ckpt")
+            if not companion.is_file():
+                raise ValueError(
+                    "Resume requires the historical best.ckpt beside the supplied checkpoint; "
+                    "latest.ckpt is from a different epoch. Restore the original companion file."
+                )
+            best = torch.load(companion, map_location="cpu", weights_only=True)
+        read_payload(best, expected=self.metadata.model_dump())
+        if (
+            best.get("epoch") != state["best_epoch"]
+            or best.get("best_epoch") != state["best_epoch"]
+            or best.get("best_metric") != state["best_metric"]
+            or best.get("fingerprint") != self.fingerprint
+            or best.get("training_signature") != signature
+        ):
+            raise ValueError(
+                "Historical best.ckpt does not match the resumed run's best epoch, metric or settings"
+            )
+        return best
 
 
 def capture_rng() -> dict:

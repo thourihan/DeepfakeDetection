@@ -1,32 +1,25 @@
 # Inference-first cleanup status
 
-The implementation is proposed as ten stacked PRs, #69 through #78, linked from
-[tracker #55](https://github.com/thourihan/DeepfakeDetection/issues/55). These
-changes are implemented and verified locally; they are pending independent review
-and merge. Do not interpret this document as a release or a merged-state claim.
+The implementation is pending independent review and merge into main. Tracker:
+[#55](https://github.com/thourihan/DeepfakeDetection/issues/55).
 
-Review/merge order:
+Codex cleared six PRs. They were merged into their stack parents because those
+parents had findings; main has not received the unreviewed parent changes.
 
-| PR | Scope |
-| --- | --- |
-| #69 | Compatibility contract and public behavior tests |
-| #70 | Correct sample-based gradient accumulation |
-| #71 | Checkpoint/evaluation class-mapping consistency |
-| #72 | Remove legacy training module, shim and patch artifact |
-| #73 | Installable packaging and explicit test tiers |
-| #74 | Architecture catalog and dataset-free strict prediction config |
-| #75 | Versioned detector checkpoints and metadata validation |
-| #76 | Shared loaded detector, decoding and weight preparation |
-| #77 | Explicit full-state training resume, seeding and run IDs |
-| #78 | Explicit CLI commands and thin compatibility scripts |
+| Open PR, in review/merge order | Included cleared PRs | Review fix |
+| --- | --- | --- |
+| #69 Contract and foundation | #70, #71, #72, #73 | Compatibility tests included by CPU marker discovery |
+| #74 Model catalog/config | — | Carry per-model labels into dataset evaluation |
+| #75 Checkpoints/shared runtime | #76 | Normalize supported architecture aliases |
+| #77 Training lifecycle/CLI | #78 | Preserve the actual historical best checkpoint on resume |
 
-Each PR targets the preceding topic branch, starting from main. Review against
-that base. Merge in order with merge commits; if squashing, rebase dependent
-branches before continuing. Retarget a dependent PR to main after its parent
-lands and confirm its diff and CI again. Do not delete a parent branch before its
-dependents have been retargeted. Documentation-plan PR #68 can merge separately.
+Each remaining PR targets the preceding parent, starting from main. Request a
+fresh review against the updated head. Merge in this order with merge commits;
+if squashing, rebase dependent branches before continuing. Retarget each child
+to main after its parent lands and verify its diff/CI before removing the old
+base branch. Documentation-plan PR #68 remains separate and has no Codex review.
 
-The final CPU stack passed **141 tests**, including all seven real-release
+The final CPU stack passed **154 tests**, including all seven real-release
 artifact checks. Four GPU/accuracy cases were explicitly skipped. This includes
 all three released model topologies, score/CAM parity and hook cleanup, EXIF
 image/dataset parity, valid JSON CLI output, and exact interrupted-versus-full
@@ -36,8 +29,8 @@ checks passed. The installed weight command verified the pinned cache, and an in
 Grad-CAM prediction outside the checkout produced JSON/PNG exports and correctly
 reported CPU fallback for a requested CUDA device.
 
-Source metrics after this cleanup: 2,793 physical production-Python lines in 27
-files, and 2,619 test lines in 24 files (including support/fixtures). The audit
+Source metrics after this cleanup: 2,829 physical production-Python lines in 27
+files, and 2,745 test lines in 24 files (including support/fixtures). The audit
 baseline was 2,546 production lines and 1,667 test lines. Removed legacy paths
 accounted for 448 deleted lines; new metadata, state validation and explicit
 interfaces account for the net increase. Ownership and behavioral coverage, not

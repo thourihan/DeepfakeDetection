@@ -203,3 +203,76 @@ def test_resume_rejects_incomplete_or_changed_training_state(tmp_path, problem):
             scaler=scaler,
             signature={"epochs": 4} if problem == "changed_controls" else signature,
         )
+
+
+@pytest.mark.parametrize(
+    "resume_case",
+    ["continue", "already_stopped", "already_finished", "missing_best", "wrong_best"],
+)
+def test_resume_preserves_historical_best_weights(
+    tmp_path, make_dataset, write_config, monkeypatch, resume_case
+):
+    monkeypatch.setattr("orchestration.training.build_model", lambda *a, **kw: Tiny())
+    evaluations = iter([1.0, 0.25, 0.25])
+    monkeypatch.setattr(
+        "orchestration.training._evaluate",
+        lambda *a, **kw: {"accuracy": next(evaluations), "loss": 1.0},
+    )
+    make_dataset(tmp_path / "data")
+    path = tmp_path / "config.json"
+    write_config(
+        path, data_root=tmp_path / "data", output_root=tmp_path / "original", epochs=3
+    )
+    raw = json.loads(path.read_text())
+    if resume_case == "already_stopped":
+        raw["defaults"]["training"]["early_stop_patience"] = 1
+    path.write_text(json.dumps(raw))
+    save = CheckpointManager.save
+    if resume_case in {"continue", "missing_best", "wrong_best"}:
+
+        def interrupt_after_second_epoch(self, **kwargs):
+            result = save(self, **kwargs)
+            if kwargs["epoch"] == 1:
+                raise InterruptedError("stop after the second checkpoint")
+            return result
+
+        monkeypatch.setattr(CheckpointManager, "save", interrupt_after_second_epoch)
+        with pytest.raises(InterruptedError):
+            orchestrate(path, mode="training")
+        monkeypatch.setattr(CheckpointManager, "save", save)
+    else:
+        orchestrate(path, mode="training")
+    latest = next((tmp_path / "original").rglob("latest.ckpt"))
+    best = latest.with_name("best.ckpt")
+    original_best = torch.load(best, weights_only=True)
+    original_latest = torch.load(latest, weights_only=True)
+    assert original_best["epoch"] == original_latest["best_epoch"] == 0
+    assert original_latest["epoch"] > 0
+    assert any(
+        not torch.equal(original_best["model"][key], value)
+        for key, value in original_latest["model"].items()
+    )
+    raw["defaults"]["training"]["resume"] = str(latest)
+    raw["models"]["model_under_test"]["output_dir"] = str(tmp_path / "resumed")
+    path.write_text(json.dumps(raw))
+    if resume_case in {"missing_best", "wrong_best"}:
+        if resume_case == "missing_best":
+            best.unlink()
+        else:
+            original_best["epoch"] = 99
+            torch.save(original_best, best)
+        with pytest.raises(ValueError, match="historical best|Historical best"):
+            orchestrate(path, mode="training")
+        assert not list((tmp_path / "resumed").rglob("best.ckpt"))
+        return
+    orchestrate(path, mode="training")
+    preserved_path = next((tmp_path / "resumed").rglob("best.ckpt"))
+    preserved = torch.load(preserved_path, weights_only=True)
+    assert preserved["epoch"] == 0
+    assert preserved["best_metric"] == 1.0
+    for key, value in original_best["model"].items():
+        torch.testing.assert_close(preserved["model"][key], value, rtol=0, atol=0)
+    from orchestration.runtime import load_inference_weights
+
+    detector = Tiny()
+    assert load_inference_weights(detector, preserved_path) == {"fake": 0, "real": 1}
