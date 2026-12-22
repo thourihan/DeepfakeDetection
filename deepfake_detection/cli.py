@@ -72,28 +72,57 @@ def main(argv: list[str] | None = None) -> None:
         ):
             print(f"{'Downloaded' if downloaded else 'Verified existing'}: {path}")
     else:
-        from orchestration.orchestrator import orchestrate
+        from orchestration.runtime import RunContext, resolve_device
 
-        if args.command == "evaluate" and args.download_weights:
-            from orchestration.weights import download_config_weights
+        from .settings import DatasetSettings, TrainingConfig, load_config
 
-            download_config_weights(
-                args.config or Path("config/inference.yaml"),
-                models=args.models,
-                missing_only=True,
-            )
-        orchestrate(
+        cfg = load_config(
             args.config
             or Path(
                 "config/train.yaml"
                 if args.command == "train"
                 else "config/inference.yaml"
-            ),
-            mode="training" if args.command == "train" else "inference",
-            models=args.models,
-            device_override=args.device,
-            resume_path=args.resume if args.command == "train" else None,
+            )
         )
+        if not isinstance(cfg, DatasetSettings) or not cfg.data.root.strip():
+            raise ValueError("Training/evaluation requires an explicit dataset root")
+        selected = cfg.selected(args.models)
+        resume = args.resume if args.command == "train" else None
+        if resume is not None and len(selected) != 1:
+            raise ValueError("--resume requires exactly one training model")
+        device = resolve_device(args.device or cfg.device)
+        if args.command == "evaluate" and args.download_weights:
+            from orchestration.weights import prepare_weights
+
+            prepare_weights(selected, download_missing=True)
+        if args.command == "train":
+            from orchestration.training import train_model as run
+        else:
+            from orchestration.evaluation import evaluate_model as run
+        for settings in selected.values():
+            if resume is not None:
+                settings = settings.model_copy(
+                    update={
+                        "training": TrainingConfig.model_validate(
+                            {**settings.training.model_dump(), "resume": str(resume)}
+                        )
+                    }
+                )
+            context = RunContext.create(settings, cfg.data, device, cfg.seed)
+            kwargs = (
+                {"weights_path": Path(settings.weights) if settings.weights else None}
+                if args.command == "evaluate"
+                else {}
+            )
+            metrics = run(
+                run_context=context, data_cfg=cfg.data, model_cfg=settings, **kwargs
+            )
+            (context.logs_dir / "metrics.json").write_text(
+                json.dumps(metrics, indent=2), encoding="utf-8"
+            )
+            print(
+                f"Saved metrics: {context.logs_dir / 'metrics.json'}", file=sys.stderr
+            )
 
 
 def legacy_inference(argv: list[str] | None = None) -> None:

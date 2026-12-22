@@ -49,10 +49,11 @@ install the matching PyTorch 2.9.0 / torchvision 0.24.0 wheels for your hardware
 using the [PyTorch installation guide](https://pytorch.org/get-started/previous-versions/)
 before installing this project's requirements.
 
-Try a synthetic face or compare models:
+Try a synthetic face or compare models (install `.[models]` for EfficientNet/FasterViT):
 
 ```bash
 deepfake-detection predict --image samples/fake/stylegan_man.jpg --device cpu
+python -m pip install ".[models]"
 deepfake-detection predict --image samples/real/neil_armstrong.jpg --models efficientformerv2_s1 efficientnet_b3 --device cpu --download-weights
 ```
 
@@ -138,7 +139,7 @@ Use the same cached inference service directly from Python:
 ```python
 from deepfake_detection import InferenceService
 
-service = InferenceService.from_config("config/inference.yaml")
+service = InferenceService.from_config("config/predict.yaml")
 result = service.predict("docs/images/donald-trump-real.jpg")
 print(result.to_dict())
 ```
@@ -150,38 +151,41 @@ class labels, and examples without Gradio or a dataset.
 
 ## Installation profiles
 
-- `requirements-inference.txt`: headless inference, Grad-CAM, training/evaluation.
-- `requirements-ui.txt`: the inference runtime plus the current Gradio UI.
-- `requirements.txt`: compatibility entrypoint for the full runtime, including UI.
+- `requirements-inference.txt`: default-model inference, Grad-CAM and evaluation.
+- `requirements-ui.txt`: the core runtime plus the current Gradio UI.
+- `requirements.txt`: full runtime, including UI, all released model backends and training.
+- `pip install ".[models]"`: add released EfficientNet/FasterViT backends.
+- `pip install ".[train]"`: add training terminal output support.
 
 Select CPU or CUDA PyTorch first as shown above. The requirements list direct
 runtime dependencies rather than a platform-specific environment freeze.
 
-## Orchestrating runs (training & inference)
+## Training and evaluation
 
-Image prediction and the UI share `InferenceService`. Training and labeled dataset evaluation use the orchestrator. All three entrypoints read YAML configs under `config/`:
+Image prediction and the UI share `InferenceService`. Training and labeled dataset evaluation are direct commands. Configuration examples live under `config/`:
 
 - **`train.py`**: trains the models listed under `models:` in `config/train.yaml` (or a custom config).
 - **`inference.py`**: predicts images with `--image`; without it, runs batch evaluation using `config/inference.yaml`, logging metrics, plots, and confusion matrices.
-- **`web_ui.py`**: launches a browser-based Gradio UI for single-image inference and Grad-CAM overlays, using the same config and `selection` as the orchestrator.
+- **`web_ui.py`**: launches a browser-based Gradio UI for single-image inference and Grad-CAM overlays, using the same prediction settings and `selection` as the service.
 
 ### Commands
 
 1. **Train models listed in `config/train.yaml`:**
    ```bash
-   python train.py
+   python -m pip install ".[train,models]"
+   deepfake-detection train --config config/train.yaml
    ```
 
 2. **Evaluate models defined in `config/inference.yaml`:**
    ```bash
-   python inference.py
+   deepfake-detection evaluate --config config/inference.yaml
    ```
 
 3. **Run the interactive web UI (Grad-CAM enabled):**
    ```bash
-   python web_ui.py --config config/inference.yaml
+   python web_ui.py --config config/predict.yaml
    ```
-   - Honors the YAML’s `models` and `selection` so the UI stays in sync with orchestrator runs.
+   - Honors the YAML’s `models` and `selection` so the UI stays in sync with CLI predictions.
    - Uses the per-model transforms and weight paths from the config (relative to the current working directory or absolute paths).
    - Exports CAM composites to `outputs/cam_exports/`.
 
@@ -189,7 +193,7 @@ Pass `--config` to any script to point at an alternate YAML while keeping the sa
 
 ### Inference checkpoints
 
-Inference requires an explicit `inference.weights` file and rejects missing or
+Inference requires an explicit model `weights` file (legacy `inference.weights`) and rejects missing or
 incompatible parameters. Both the CLI and UI use the same strict checkpoint loader.
 Raw PyTorch state dictionaries and checkpoints containing `model` or `state_dict`
 are supported. By default, missing files produce an error with the release download link. Add
@@ -222,16 +226,18 @@ and save it using the configured local filename:
 | `efficientnet_b3_v0.3.0.pth` | `weights/efficientnet_b3.pth` |
 | `faster_vit_2_224_v0.3.0.pth` | `weights/faster_vit_2_224.pth` |
 
-The other released models can be added to `selection` in `config/inference.yaml`.
+Install `python -m pip install ".[models]"` to use the other released models;
+add them to `selection` in `config/predict.yaml`.
 RepViT remains available for training but has no v0.3.0 release checkpoint.
 The released EfficientNet weights use `efficientnet_pytorch`, so their inference
-entry uses `build_released_efficientnet`. Newly trained `timm` EfficientNet weights
-need an inference model entry with `kind: timm` and `id: efficientnet_b3` instead.
+architecture is `efficientnet_b3_legacy`. Newly trained `timm` EfficientNet weights
+use `timm:efficientnet_b3` instead.
 The shipped release inference configuration uses 224-pixel inputs.
 
-See [development status](docs/development-status.md) for remaining follow-up work.
+See [runtime ownership](docs/runtime.md) and [configuration](docs/configuration.md)
+for the implementation and legacy-input migration.
 
-Each run directory contains `checkpoints/` (latest & best checkpoints), `logs/` (console outputs), and `plots/` (confusion matrix and ROC curve when labels are available). The setup targets frame-level deepfake vs. real classification but works for multiclass `ImageFolder` datasets as well.
+Each run directory contains `checkpoints/` (latest & best checkpoints), `logs/` (metrics), and `plots/` (confusion matrix and ROC curve when labels are available). The setup targets frame-level deepfake vs. real classification but works for multiclass `ImageFolder` datasets as well.
 
 ### Per-model transform toggles
 

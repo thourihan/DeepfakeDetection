@@ -12,6 +12,22 @@ from urllib.request import Request, urlopen
 from deepfake_detection.catalog import ReleaseArtifact
 
 
+def require_weights_path(path: Path | None) -> Path:
+    """Require an explicit, existing checkpoint before starting inference."""
+    if path is None:
+        raise ValueError(
+            "Inference requires trained weights. Set inference.weights to a checkpoint file."
+        )
+    path = Path(path).expanduser()
+    if not path.is_file():
+        raise FileNotFoundError(
+            f"Inference weights not found: {path}. Download the matching checkpoint from "
+            "https://github.com/thourihan/DeepfakeDetection/releases/tag/v0.3.0 "
+            "or set inference.weights to your trained checkpoint."
+        )
+    return path
+
+
 def validate_release_labels(labels) -> None:
     """Release checkpoints classify fake/real; do not silently relabel them."""
     try:
@@ -29,12 +45,12 @@ def validate_release_labels(labels) -> None:
         )
 
 
-def artifact_for_model(model, num_classes: int, image_size: int) -> ReleaseArtifact:
+def artifact_for_model(settings) -> ReleaseArtifact:
     """Only map the known released topologies; never guess from an alias/name."""
-    from deepfake_detection.catalog import architecture, identity_for_model
+    from deepfake_detection.catalog import architecture
 
-    spec = architecture(identity_for_model(model))
-    kwargs = model.kwargs or {}
+    spec = architecture(settings.architecture)
+    kwargs = settings.kwargs
     permitted = (
         {"img_size"}
         if spec.backend == "timm"
@@ -43,11 +59,11 @@ def artifact_for_model(model, num_classes: int, image_size: int) -> ReleaseArtif
         else set()
     )
     if (
-        num_classes != 2
-        or image_size != spec.input_size
+        settings.num_classes != 2
+        or settings.image_size != spec.input_size
         or spec.release is None
         or not set(kwargs) <= permitted
-        or kwargs.get("img_size", image_size) != image_size
+        or kwargs.get("img_size", settings.image_size) != settings.image_size
     ):
         raise ValueError(
             "No compatible v0.3.0 release weights for this configuration. Provide your trained checkpoint through inference.weights."
@@ -123,48 +139,28 @@ def download_config_weights(
     By default, verify existing files as official release artifacts. Evaluation
     uses missing_only=True to preserve arbitrary existing trained checkpoints.
     """
-    from .config import load_config, merge_model_config, select_models
+    from deepfake_detection.settings import load_config
 
-    cfg = load_config(Path(config_path))
-    names = select_models(
-        cfg.selection if models is None else models, tuple(cfg.models)
-    )
-    resolved = {
-        name: merge_model_config(
-            name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data
-        )
-        for name in names
-    }
     return prepare_weights(
-        cfg, resolved, download_missing=True, verify_existing=not missing_only
+        load_config(config_path).selected(models),
+        download_missing=True,
+        verify_existing=not missing_only,
     )
 
 
-def prepare_weights(
-    cfg, resolved, *, download_missing: bool, verify_existing: bool = False
-):
-    """Validate the complete selected plan before any download; never build models."""
-    from .model_factory import resolve_image_size
-    from .runtime import require_weights_path
-
+def prepare_weights(resolved, *, download_missing: bool, verify_existing: bool = False):
+    """Validate the full selected plan before any download; never build models."""
     plan = []
-    for name, settings in resolved.items():
-        if not settings.inference.weights:
+    for settings in resolved.values():
+        if not settings.weights:
             require_weights_path(None)
-        path = Path(settings.inference.weights).expanduser()
-        if path.is_file() and not verify_existing:
-            plan.append((path, None))
-            continue
-        if not download_missing:
-            require_weights_path(path)
-        validate_release_labels(cfg.models[name].class_labels or cfg.data.class_labels)
-        artifact = artifact_for_model(
-            settings.model,
-            settings.num_classes,
-            resolve_image_size(
-                settings.model, settings.training, settings.inference, cfg.data
-            ),
-        )
+        path = Path(settings.weights).expanduser()
+        artifact = None
+        if not path.is_file() or verify_existing:
+            if not download_missing:
+                require_weights_path(path)
+            validate_release_labels(settings.labels)
+            artifact = artifact_for_model(settings)
         plan.append((path, artifact))
     return [
         (path, download_artifact(path, artifact) if artifact is not None else False)

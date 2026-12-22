@@ -60,7 +60,7 @@ def test_incompatible_checkpoint_is_rejected(tmp_path, problem):
 
 
 def test_cli_requires_weights_before_dataset_access(tmp_path):
-    from orchestration.orchestrator import orchestrate
+    from .support import run_dataset
 
     config = {
         "device": "cpu",
@@ -72,7 +72,7 @@ def test_cli_requires_weights_before_dataset_access(tmp_path):
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config))
     with pytest.raises(ValueError, match="requires trained weights"):
-        orchestrate(path, mode="inference")
+        run_dataset(path, mode="inference")
 
 
 def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
@@ -95,7 +95,7 @@ def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
 
 
 def test_default_selection_only_uses_released_models():
-    from orchestration.orchestrator import load_config
+    from deepfake_detection.settings import load_config
 
     cfg = load_config(ROOT / "config/inference.yaml")
     assert cfg.selection == ["efficientformerv2_s1"]
@@ -113,24 +113,22 @@ def test_default_selection_only_uses_released_models():
 def test_released_checkpoint_loads_and_predicts(name, release_config):
     from PIL import Image
 
-    from orchestration.model_factory import build_model
-    from orchestration.orchestrator import load_config, merge_model_config
+    from deepfake_detection.catalog import build_model
+    from deepfake_detection.settings import load_config
     from orchestration.transforms import build_transforms
 
     cfg = load_config(release_config)
-    resolved = merge_model_config(
-        name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data
-    )
-    path = ROOT / resolved.inference.weights
+    resolved = cfg.models[name]
+    path = ROOT / resolved.weights
     if not path.is_file():
         pytest.skip(
             "Download v0.3.0 release weights to exercise artifact compatibility"
         )
-    model = build_model(resolved.model, resolved.num_classes)
+    model = build_model(resolved)
     load_inference_weights(model, path)
     model.eval()
     transform = build_transforms(
-        resolved.inference.img_size, resolved.transforms.eval, train=False
+        resolved.image_size, resolved.preprocessing, train=False
     )
     with Image.open(ROOT / "docs/images/donald-trump-real.jpg") as image:
         batch = transform(image).unsqueeze(0)
@@ -145,10 +143,10 @@ def test_ui_loads_released_default_and_generates_gradcam(
     tmp_path, monkeypatch, release_config
 ):
     import web_ui
-    from orchestration.config import load_config
+    from deepfake_detection.settings import load_config
 
     weights_path = Path(
-        load_config(release_config).models["efficientformerv2_s1"].inference.weights
+        load_config(release_config).models["efficientformerv2_s1"].weights
     )
     if not weights_path.is_file():
         pytest.skip("Download v0.3.0 release weights to exercise Grad-CAM")

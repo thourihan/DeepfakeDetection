@@ -27,7 +27,7 @@ class TestAccuracySmoke:
     def test_pretrained_model_reaches_threshold(
         self, tmp_path: Path, model_id: str
     ) -> None:
-        from orchestration.orchestrator import orchestrate
+        from .support import run_dataset
 
         clean_id = model_id.replace(".", "_")
         config = {
@@ -70,7 +70,7 @@ class TestAccuracySmoke:
         with cfg_path.open("w") as fh:
             json.dump(config, fh)
 
-        orchestrate(cfg_path, mode="training")
+        run_dataset(cfg_path, mode="training")
 
         runs = sorted((tmp_path / clean_id).glob("*"))
         assert runs, f"{model_id}: no run directory created"
@@ -82,7 +82,7 @@ class TestAccuracySmoke:
         )
 
     def test_fastervit_import_builder_accuracy(self, tmp_path: Path) -> None:
-        from orchestration.orchestrator import orchestrate
+        from .support import run_dataset
 
         config = {
             "seed": 42,
@@ -130,7 +130,7 @@ class TestAccuracySmoke:
         with cfg_path.open("w") as fh:
             json.dump(config, fh)
 
-        orchestrate(cfg_path, mode="training")
+        run_dataset(cfg_path, mode="training")
 
         runs = sorted((tmp_path / "faster_vit_2_224").glob("*"))
         assert runs

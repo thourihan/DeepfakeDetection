@@ -14,7 +14,7 @@ torch = pytest.importorskip("torch")
 )
 @pytest.mark.parametrize("scaled", [False, True])
 def test_updates_and_loss_match_equivalent_batches(samples, batch, accum, scaled):
-    from orchestration.engine import _run_epoch
+    from orchestration.training import _run_epoch
 
     torch.manual_seed(17)
     model = torch.nn.Linear(3, 2).double()
@@ -53,7 +53,7 @@ def test_updates_and_loss_match_equivalent_batches(samples, batch, accum, scaled
 
 @pytest.mark.parametrize("accum", [0, -1])
 def test_invalid_accumulation_is_rejected(accum):
-    from orchestration.engine import _run_epoch
+    from orchestration.training import _run_epoch
 
     model = torch.nn.Linear(3, 2)
     with pytest.raises(ValueError, match="positive"):
@@ -68,7 +68,7 @@ def test_invalid_accumulation_is_rejected(accum):
 
 
 def test_empty_epoch_is_rejected():
-    from orchestration.engine import _run_epoch
+    from orchestration.training import _run_epoch
 
     model = torch.nn.Linear(3, 2)
     with pytest.raises(ValueError, match="empty"):

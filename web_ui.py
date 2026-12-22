@@ -12,7 +12,7 @@ from PIL import Image
 from deepfake_detection import InferenceResult, InferenceService
 from deepfake_detection.visualization import render_comparison, save_result
 
-DEFAULT_CONFIG_PATH = Path("config/inference.yaml")
+DEFAULT_CONFIG_PATH = Path("config/predict.yaml")
 EXPORT_DIR = Path("outputs/cam_exports")
 _SERVICE: InferenceService | None = None
 

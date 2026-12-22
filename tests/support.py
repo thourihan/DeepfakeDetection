@@ -80,3 +80,9 @@ def write_config(
     }
     with path.open("w", encoding="utf-8") as fh:
         json.dump(config, fh)
+
+
+def run_dataset(config_path, *, mode):
+    from deepfake_detection.cli import main
+
+    main(["train" if mode == "training" else "evaluate", "--config", str(config_path)])

@@ -95,63 +95,45 @@ def architecture(identity: str) -> Architecture:
     )
 
 
-def identity_for_model(config) -> str:
-    kind = config.kind or "timm"
-    if kind == "catalog":
-        return architecture(config.id or "").id
-    if kind == "timm":
-        if not config.id:
-            raise ValueError("timm models require an 'id' field")
-        return (
-            "efficientformerv2_s1"
-            if config.id == "efficientformerv2_s1"
-            else f"timm:{config.id}"
-        )
-    if kind != "import":
-        raise ValueError(f"Unknown model kind: {kind}")
-    builders = {
-        "orchestration.model_registry:build_released_efficientnet": "efficientnet_b3_legacy",
-        "orchestration.model_registry:build_fastervit": "faster_vit_2_224",
-    }
-    if config.builder in builders:
-        identity = builders[config.builder]
-        if (
-            identity == "faster_vit_2_224"
-            and (config.kwargs or {}).get("model_name", identity) != identity
-        ):
-            raise ValueError("Only catalogued FasterViT architectures are supported")
-        return identity
-    if config.builder == "orchestration.model_registry:build_timm":
-        return architecture(f"timm:{(config.kwargs or {}).get('model_name', '')}").id
-    raise ValueError(
-        "Arbitrary import builders are retired; register an architecture in deepfake_detection.catalog"
-    )
-
-
-def build(config, num_classes: int, image_size: int | None = None):
-    spec = architecture(identity_for_model(config))
-    kwargs = dict(config.kwargs or {})
-    kwargs.pop("model_name", None)
-    pretrained = bool(kwargs.pop("pretrained", config.pretrained))
+def build_model(
+    settings, *, pretrained: bool | None = None, image_size: int | None = None
+):
+    """Construct one catalogued topology; callers can suppress ImageNet initialization."""
+    spec = architecture(settings.architecture)
+    kwargs = dict(settings.kwargs)
+    pretrained = settings.pretrained if pretrained is None else pretrained
     if spec.backend == "timm":
         import timm
 
         if spec.model_name.startswith("efficientformerv2"):
-            kwargs["img_size"] = (
-                image_size or config.img_size or kwargs.get("img_size", spec.input_size)
-            )
-        return timm.create_model(
-            spec.model_name, pretrained=pretrained, num_classes=num_classes, **kwargs
+            kwargs["img_size"] = image_size or settings.image_size
+        model = timm.create_model(
+            spec.model_name,
+            pretrained=pretrained,
+            num_classes=settings.num_classes,
+            **kwargs,
         )
-    if spec.backend == "efficientnet_pytorch":
-        from efficientnet_pytorch import EfficientNet
+    elif spec.backend == "efficientnet_pytorch":
+        try:
+            from efficientnet_pytorch import EfficientNet
+        except ImportError as exc:
+            raise ImportError(
+                "Install deepfake-detection[models] for released EfficientNet/FasterViT models"
+            ) from exc
 
-        return EfficientNet.from_name(
-            spec.model_name, num_classes=num_classes, **kwargs
+        model = EfficientNet.from_name(
+            spec.model_name, num_classes=settings.num_classes, **kwargs
         )
-    from fastervit import create_model
-    from torch import nn
+    else:
+        try:
+            from fastervit import create_model
+        except ImportError as exc:
+            raise ImportError(
+                "Install deepfake-detection[models] for released EfficientNet/FasterViT models"
+            ) from exc
+        from torch import nn
 
-    model = create_model(spec.model_name, pretrained=pretrained, **kwargs)
-    model.head = nn.Linear(model.head.in_features, num_classes)
+        model = create_model(spec.model_name, pretrained=pretrained, **kwargs)
+        model.head = nn.Linear(model.head.in_features, settings.num_classes)
+    model._deepfake_architecture = spec.id
     return model

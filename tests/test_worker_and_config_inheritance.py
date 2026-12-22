@@ -36,7 +36,7 @@ def test_transforms_work_with_spawned_workers(tmp_path, train):
 def test_absent_transform_split_does_not_override_defaults(overridden):
     from orchestration.transforms import TransformSplitConfig
 
-    base = TransformSplitConfig.from_dict(
+    base = TransformSplitConfig.model_validate(
         {
             "train": {
                 "random_resized_crop": False,
@@ -46,7 +46,7 @@ def test_absent_transform_split_does_not_override_defaults(overridden):
             "eval": {"random_flip": True, "center_crop": False},
         }
     )
-    override = TransformSplitConfig.from_dict({overridden: {"color_jitter": True}})
+    override = TransformSplitConfig.model_validate({overridden: {"color_jitter": True}})
     merged = base.merge_over(override)
     untouched = "eval" if overridden == "train" else "train"
     assert getattr(merged, untouched) == getattr(base, untouched)
@@ -66,9 +66,8 @@ def test_absent_transform_split_does_not_override_defaults(overridden):
     ],
 )
 def test_import_model_kind_is_inherited_unless_explicitly_overridden(model):
+    from deepfake_detection.catalog import build_model
     from orchestration.config_schema import OrchestratorConfig
-    from orchestration.model_factory import build_model
-    from orchestration.orchestrator import merge_model_config
 
     cfg = OrchestratorConfig.model_validate(
         {
@@ -83,11 +82,9 @@ def test_import_model_kind_is_inherited_unless_explicitly_overridden(model):
             "models": {"test": {"model": model}},
         }
     )
-    resolved = merge_model_config(
-        "test", cfg=cfg.models["test"], defaults=cfg.defaults, data_cfg=cfg.data
-    )
-    assert resolved.model.kind == model.get("kind", "import")
-    assert build_model(resolved.model, 2).get_classifier().out_features == 2
+    resolved = cfg.models["test"]
+    assert resolved.architecture == "timm:resnet18"
+    assert build_model(resolved).get_classifier().out_features == 2
 
 
 pytestmark = pytest.mark.integration

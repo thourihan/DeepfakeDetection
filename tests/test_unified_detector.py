@@ -8,7 +8,8 @@ from torchvision.datasets import ImageFolder
 from deepfake_detection import InferenceService
 from deepfake_detection.detector import LoadedDetector
 from deepfake_detection.images import open_rgb
-from orchestration.orchestrator import orchestrate
+
+from .support import run_dataset
 
 
 def test_image_and_dataset_use_identical_runtime(tmp_path, monkeypatch):
@@ -60,7 +61,7 @@ def test_image_and_dataset_use_identical_runtime(tmp_path, monkeypatch):
         return {"accuracy": 1.0}
 
     monkeypatch.setattr("orchestration.evaluation.evaluate_classifier", evaluate)
-    orchestrate(path, mode="inference")
+    run_dataset(path, mode="inference")
     assert observed == [True]
     assert isinstance(
         ImageFolder(tmp_path / "data/test", loader=open_rgb)[0][0], Image.Image

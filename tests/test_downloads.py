@@ -96,20 +96,24 @@ def test_file_created_mid_download_is_not_replaced(tmp_path, monkeypatch):
 
 def test_release_mapping_rejects_unpublished_topologies():
     pytest.importorskip("torch")
-    from orchestration.model_factory import ModelBuildConfig
-    from orchestration.weights import artifact_for_model
+    import orchestration.weights as weights
+    from deepfake_detection.catalog import ARTIFACTS
+    from deepfake_detection.settings import DetectorSettings
 
-    assert artifact_for_model(
-        ModelBuildConfig(id="efficientformerv2_s1"), 2, 224
-    ).filename.startswith("efficientformer")
-    for model, classes, size in [
-        (ModelBuildConfig(id="resnet18"), 2, 224),
-        (ModelBuildConfig(id="efficientnet_b3"), 2, 224),
-        (ModelBuildConfig(id="efficientformerv2_s1"), 3, 224),
-        (ModelBuildConfig(id="efficientformerv2_s1"), 2, 256),
+    assert (
+        weights.artifact_for_model(
+            DetectorSettings(architecture="efficientformerv2_s1")
+        )
+        == ARTIFACTS["efficientformerv2_s1"]
+    )
+    for config in [
+        DetectorSettings(architecture="timm:resnet18"),
+        DetectorSettings(architecture="timm:efficientnet_b3"),
+        DetectorSettings(architecture="efficientformerv2_s1", num_classes=3),
+        DetectorSettings(architecture="efficientformerv2_s1", image_size=256),
     ]:
         with pytest.raises(ValueError, match="No compatible"):
-            artifact_for_model(model, classes, size)
+            weights.artifact_for_model(config)
 
 
 def test_service_downloads_only_missing_selected_weights(tmp_path, monkeypatch):
@@ -220,6 +224,8 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
         },
     }
     config = tmp_path / "config.json"
+    for name, model in cfg["models"].items():
+        model["output_dir"] = str(tmp_path / "runs" / name)
     config.write_text(json.dumps(cfg))
     monkeypatch.setattr(weights, "artifact_for_model", lambda *a: artifact(payload))
     network = []
@@ -231,19 +237,19 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
     monkeypatch.setattr(weights, "urlopen", response)
     evaluations = []
 
-    def evaluate(path, *, mode, models=None, device_override=None, resume_path=None):
-        assert models is device_override is resume_path is None
-        assert path == config.resolve() and mode == "inference"
+    def evaluate(**kwargs):
+        assert kwargs["model_cfg"].name in {"custom", "release"}
         assert existing.read_bytes() == b"user fine-tuned checkpoint"
         assert missing.read_bytes() == payload
         evaluations.append(1)
+        return {"accuracy": 1.0}
 
-    monkeypatch.setattr("orchestration.orchestrator.orchestrate", evaluate)
+    monkeypatch.setattr("orchestration.evaluation.evaluate_model", evaluate)
     monkeypatch.setattr(
         sys, "argv", ["inference.py", "--config", str(config), "--download-weights"]
     )
     inference.main()
-    assert network == [1] and evaluations == [1]
+    assert network == [1] and evaluations == [1, 1]
     # The explicit download command still rejects non-release existing bytes.
     with pytest.raises(ValueError, match="mismatch"):
         weights.download_config_weights(config)

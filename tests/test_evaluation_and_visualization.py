@@ -11,37 +11,39 @@ torch = pytest.importorskip("torch")
 
 
 def test_custom_resolution_forward():
-    from orchestration.model_factory import ModelBuildConfig, build_model
+    from deepfake_detection.catalog import build_model
+    from deepfake_detection.settings import DetectorSettings
 
     model = build_model(
-        ModelBuildConfig(id="efficientformerv2_s1", pretrained=False), 2, image_size=256
+        DetectorSettings(architecture="efficientformerv2_s1", image_size=256)
     ).eval()
     with torch.inference_mode():
         assert model(torch.zeros(1, 3, 256, 256)).shape == (1, 2)
 
 
 def test_shared_resolution_precedence():
-    from orchestration.model_factory import ModelBuildConfig, resolve_image_size
+    from orchestration.config_schema import OrchestratorConfig
 
-    model = ModelBuildConfig(id="resnet18")
-    training, inference, data = (
-        SimpleNamespace(img_size=None),
-        SimpleNamespace(img_size=None),
-        SimpleNamespace(img_size=128),
-    )
-    assert resolve_image_size(model, training, inference, data, train=True) == 128
-    assert resolve_image_size(model, training, inference, data) == 128
-    training.img_size = 160
-    assert resolve_image_size(model, training, inference, data) == 160
-    inference.img_size = 192
-    assert resolve_image_size(model, training, inference, data) == 192
-    assert resolve_image_size(model, training, inference, data, train=True) == 160
+    raw = {
+        "data": {"root": "unused", "img_size": 128},
+        "models": {"one": {"model": {"id": "resnet18"}}},
+    }
+
+    def resolved():
+        return OrchestratorConfig.model_validate(raw).models["one"]
+
+    assert resolved().image_size == resolved().train_image_size == 128
+    raw["models"]["one"]["training"] = {"img_size": 160}
+    assert resolved().image_size == resolved().train_image_size == 160
+    raw["models"]["one"]["inference"] = {"img_size": 192}
+    assert resolved().image_size == 192
+    assert resolved().train_image_size == 160
 
 
 def test_one_class_evaluation_rejected(tmp_path):
     from PIL import Image
 
-    from orchestration.orchestrator import orchestrate
+    from .support import run_dataset
 
     path = tmp_path / "data/test/real"
     path.mkdir(parents=True)
@@ -62,7 +64,7 @@ def test_one_class_evaluation_rejected(tmp_path):
     config = tmp_path / "config.json"
     config.write_text(json.dumps(cfg))
     with pytest.raises(ValueError, match="Class count mismatch"):
-        orchestrate(config, mode="inference")
+        run_dataset(config, mode="inference")
 
 
 def test_validation_threshold_metrics_and_plots(tmp_path):

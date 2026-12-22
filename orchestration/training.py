@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -12,12 +11,12 @@ from torch import nn, optim
 from torch.utils.data import DataLoader
 from torchvision import datasets
 
+from deepfake_detection.catalog import build_model
 from deepfake_detection.images import open_rgb
+from deepfake_detection.settings import DataConfig, DetectorSettings
 
-from .config import ResolvedModelConfig as EngineConfig
-from .model_factory import build_model, resolve_image_size
 from .runtime import CheckpointManager, RunContext, apply_seed
-from .transforms import TransformSplitConfig, build_transforms
+from .transforms import build_transforms
 
 console = Console(stderr=True)
 
@@ -30,11 +29,12 @@ def build_dataloaders(
     image_size: int,
     batch_size: int,
     num_workers: int,
-    transforms_cfg: TransformSplitConfig,
+    train_transform,
+    eval_transform,
     num_classes: int,
 ) -> tuple[DataLoader, DataLoader]:
-    train_tf = build_transforms(image_size, transforms_cfg.train, train=True)
-    eval_tf = build_transforms(image_size, transforms_cfg.eval, train=False)
+    train_tf = build_transforms(image_size, train_transform, train=True)
+    eval_tf = build_transforms(image_size, eval_transform, train=False)
 
     train_ds = datasets.ImageFolder(
         data_root / train_split, transform=train_tf, loader=open_rgb
@@ -92,8 +92,8 @@ def _find_head(model: nn.Module) -> nn.Module | None:
 def train_model(
     *,
     run_context: RunContext,
-    data_cfg: Any,
-    model_cfg: EngineConfig,
+    data_cfg: DataConfig,
+    model_cfg: DetectorSettings,
 ) -> dict[str, Any]:
     if (
         model_cfg.training.resume is not None
@@ -107,11 +107,9 @@ def train_model(
     device = run_context.device
     use_cuda = device.type == "cuda"
     training_cfg = model_cfg.training
-    image_size = resolve_image_size(
-        model_cfg.model, training_cfg, model_cfg.inference, data_cfg, train=True
-    )
-    early_stop_patience: int | None = getattr(training_cfg, "early_stop_patience", None)
-    warmup_epochs: int = getattr(training_cfg, "warmup_epochs", 0)
+    image_size = model_cfg.train_image_size
+    early_stop_patience = training_cfg.early_stop_patience
+    warmup_epochs = training_cfg.warmup_epochs
 
     train_loader, val_loader = build_dataloaders(
         data_root=Path(data_cfg.root).expanduser(),
@@ -120,17 +118,16 @@ def train_model(
         image_size=image_size,
         batch_size=training_cfg.batch_size,
         num_workers=training_cfg.num_workers,
-        transforms_cfg=model_cfg.transforms,
+        train_transform=model_cfg.train_preprocessing,
+        eval_transform=model_cfg.preprocessing,
         num_classes=model_cfg.num_classes,
     )
 
-    build_config = model_cfg.model
-    if training_cfg.resume is not None:
-        kwargs = dict(build_config.kwargs or {})
-        if "pretrained" in kwargs:
-            kwargs["pretrained"] = False
-        build_config = replace(build_config, pretrained=False, kwargs=kwargs)
-    model = build_model(build_config, model_cfg.num_classes, image_size=image_size)
+    model = build_model(
+        model_cfg,
+        pretrained=False if training_cfg.resume is not None else model_cfg.pretrained,
+        image_size=image_size,
+    )
     if use_cuda:
         model = model.to(memory_format=torch.channels_last)
     model = model.to(device)
@@ -160,7 +157,7 @@ def train_model(
             **data_cfg.model_dump(),
             "root": str(Path(data_cfg.root).expanduser().resolve()),
         },
-        "transforms": model_cfg.transforms.model_dump(),
+        "transforms": model_cfg.transform_settings,
         "seed": run_context.seed,
         "effective_image_size": image_size,
     }

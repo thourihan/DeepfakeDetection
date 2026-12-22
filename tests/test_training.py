@@ -14,7 +14,8 @@ class TestWarmup:
         self, tmp_path, make_dataset, write_config, monkeypatch
     ):
         from orchestration import training as engine
-        from orchestration.orchestrator import orchestrate
+
+        from .support import run_dataset
 
         make_dataset(tmp_path / "data")
         path = tmp_path / "config.json"
@@ -40,7 +41,7 @@ class TestWarmup:
             return original(model, **kwargs)
 
         monkeypatch.setattr(engine, "_run_epoch", run)
-        orchestrate(path, mode="training")
+        run_dataset(path, mode="training")
         assert trainable_sets[0][1]
         assert not trainable_sets[-1][1]
         assert trainable_sets[-1][0] > trainable_sets[0][0]
@@ -49,7 +50,7 @@ class TestWarmup:
         self, tmp_path: Path, make_dataset, write_config
     ) -> None:
         """Full orchestrator run with warmup_epochs=1 completes without error."""
-        from orchestration.orchestrator import orchestrate
+        from .support import run_dataset
 
         make_dataset(tmp_path / "data")
         config_path = tmp_path / "cfg.json"
@@ -60,7 +61,7 @@ class TestWarmup:
             warmup_epochs=1,
             epochs=2,
         )
-        orchestrate(config_path, mode="training")
+        run_dataset(config_path, mode="training")
 
         runs = sorted((tmp_path / "runs" / "model_under_test").glob("*"))
         assert runs, "no run directory created"
@@ -72,14 +73,14 @@ class TestEngineRoundTrip:
     def test_train_then_infer_produces_metrics(
         self, tmp_path: Path, make_dataset, write_config
     ) -> None:
-        from orchestration.orchestrator import orchestrate
+        from .support import run_dataset
 
         make_dataset(tmp_path / "data")
         config_path = tmp_path / "cfg.json"
         output_root = tmp_path / "runs"
         write_config(config_path, data_root=tmp_path / "data", output_root=output_root)
 
-        orchestrate(config_path, mode="training")
+        run_dataset(config_path, mode="training")
 
         model_root = output_root / "model_under_test"
         runs = sorted(model_root.glob("*"))
@@ -93,7 +94,7 @@ class TestEngineRoundTrip:
             output_root=output_root,
             weights=best_ckpt,
         )
-        orchestrate(config_path, mode="inference")
+        run_dataset(config_path, mode="inference")
 
         infer_runs = sorted(model_root.glob("*"))
         metrics_path = infer_runs[-1] / "logs" / "metrics.json"
@@ -105,14 +106,14 @@ class TestEngineRoundTrip:
     def test_config_snapshot_written(
         self, tmp_path: Path, make_dataset, write_config
     ) -> None:
-        from orchestration.orchestrator import orchestrate
+        from .support import run_dataset
 
         make_dataset(tmp_path / "data")
         config_path = tmp_path / "cfg.json"
         write_config(
             config_path, data_root=tmp_path / "data", output_root=tmp_path / "runs"
         )
-        orchestrate(config_path, mode="training")
+        run_dataset(config_path, mode="training")
 
         runs = sorted((tmp_path / "runs" / "model_under_test").glob("*"))
         snapshot_path = runs[-1] / "config_snapshot.json"
@@ -125,7 +126,7 @@ class TestEngineRoundTrip:
 
     def test_early_stopping_triggers(self, tmp_path: Path, make_dataset) -> None:
         """early_stop_patience=1 should stop training before all epochs finish."""
-        from orchestration.orchestrator import orchestrate
+        from .support import run_dataset
 
         make_dataset(tmp_path / "data")
         config_path = tmp_path / "cfg.json"
@@ -170,7 +171,7 @@ class TestEngineRoundTrip:
         with config_path.open("w") as fh:
             json.dump(config, fh)
 
-        orchestrate(config_path, mode="training")
+        run_dataset(config_path, mode="training")
         runs = sorted((tmp_path / "runs" / "es_test").glob("*"))
         metrics = json.loads((runs[-1] / "logs" / "metrics.json").read_text())
         # With patience=1 and lr=0, best_epoch should be 0 and training stopped early

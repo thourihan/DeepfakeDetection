@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from orchestration.transforms import TransformConfig
 
-from .catalog import architecture, identity_for_model
+from .catalog import architecture
 
 FORMAT = "deepfake-detection"
 VERSION = 1
@@ -37,10 +37,10 @@ class DetectorMetadata(BaseModel):
 
 def metadata_for(settings, image_size: int, class_to_idx) -> DetectorMetadata:
     return DetectorMetadata(
-        architecture=identity_for_model(settings.model),
+        architecture=settings.architecture,
         num_classes=settings.num_classes,
         image_size=image_size,
-        preprocessing=settings.transforms.eval,
+        preprocessing=settings.preprocessing,
         class_to_idx=class_to_idx,
     )
 

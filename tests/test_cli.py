@@ -9,8 +9,9 @@ import pytest
 import torch
 from PIL import Image
 
+from deepfake_detection.catalog import build_model
 from deepfake_detection.cli import main
-from orchestration.model_factory import ModelBuildConfig, build_model
+from deepfake_detection.settings import DetectorSettings
 
 
 @pytest.mark.parametrize("command", ["predict", "evaluate", "train", "weights"])
@@ -31,7 +32,7 @@ def test_predict_requires_images():
 
 
 def test_predict_json_reports_effective_cpu(tmp_path):
-    model = build_model(ModelBuildConfig(id="resnet18"), 2)
+    model = build_model(DetectorSettings(architecture="timm:resnet18"))
     weights = tmp_path / "model.ckpt"
     torch.save(
         {"model": model.state_dict(), "class_to_idx": {"fake": 0, "real": 1}}, weights

@@ -1,5 +1,8 @@
 # Training lifecycle
 
+Install `python -m pip install ".[train]"` for training, adding `models` when using
+the released EfficientNet/FasterViT backends.
+
 Fresh training seeds Python, NumPy and PyTorch before model/data construction.
 Head-only warmup requires a registered head capability. It runs once before full
 fine-tuning; warmup interruptions require a fresh run. Main epochs support AMP,
@@ -31,4 +34,4 @@ prevent bitwise reproducibility; GPU parity is a separate opt-in check.
 Run IDs combine microseconds and a random suffix, and run creation refuses an
 existing directory. Snapshots record resolved model/transforms/training/data,
 effective device and seed. Training implementation is isolated in
-`orchestration/training.py`; dataset evaluation remains a thin engine adapter.
+`orchestration/training.py`; dataset evaluation is implemented in `orchestration/evaluation.py`.

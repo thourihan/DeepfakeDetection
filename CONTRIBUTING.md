@@ -4,7 +4,7 @@ Use Python 3.12+ and install the PyTorch 2.9 / torchvision 0.24 wheels for your
 hardware first, as described in the README. From the checkout root:
 
 ```bash
-python -m pip install -e '.[ui,test]'
+python -m pip install -e '.[ui,models,train,test]'
 python -m pytest -q
 python -m ruff check .
 ```

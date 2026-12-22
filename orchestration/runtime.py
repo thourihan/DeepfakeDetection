@@ -1,32 +1,21 @@
 from __future__ import annotations
 
+import json
 import os
 import random
 import tempfile
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import numpy as np
 import torch
 
-
-def require_weights_path(path: Path | None) -> Path:
-    """Require an explicit, existing checkpoint before starting inference."""
-    if path is None:
-        raise ValueError(
-            "Inference requires trained weights. Set inference.weights to a checkpoint file."
-        )
-    path = Path(path).expanduser()
-    if not path.is_file():
-        raise FileNotFoundError(
-            f"Inference weights not found: {path}. Download the matching checkpoint from "
-            "https://github.com/thourihan/DeepfakeDetection/releases/tag/v0.3.0 "
-            "or set inference.weights to your trained checkpoint."
-        )
-    return path
+from .weights import require_weights_path
 
 
 def load_inference_weights(
@@ -100,6 +89,55 @@ class RunContext:
     device: torch.device
     seed: int | None
 
+    @classmethod
+    def create(cls, settings, data, device, seed):
+        run_dir = (
+            (
+                settings.output_dir
+                / (datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + uuid4().hex[:8])
+            )
+            .expanduser()
+            .resolve()
+        )
+        run_dir.mkdir(parents=True, exist_ok=False)
+        paths = [run_dir / part for part in ("checkpoints", "logs", "plots")]
+        for path in paths:
+            path.mkdir()
+        snapshot = {
+            "model": settings.name,
+            "model_cfg": settings.model_dump(mode="json"),
+            "training": settings.training.model_dump()
+            if settings.training is not None
+            else None,
+            "inference": {
+                "weights": settings.weights,
+                "split": settings.split,
+                "batch_size": settings.batch_size,
+                "num_workers": settings.num_workers,
+                "img_size": settings.image_size,
+            },
+            "transforms": settings.transform_settings,
+            "data": data.model_dump(),
+            "num_classes": settings.num_classes,
+            "effective_device": str(device),
+            "seed": seed,
+            "model_fingerprint": settings.model_fingerprint,
+        }
+        (run_dir / "config_snapshot.json").write_text(
+            json.dumps(snapshot, indent=2), encoding="utf-8"
+        )
+        return cls(settings.name, run_dir, *paths, device, seed)
+
+
+def resolve_device(requested: str | None = None) -> torch.device:
+    device = torch.device(requested or ("cuda" if torch.cuda.is_available() else "cpu"))
+    if device.type == "cuda" and not torch.cuda.is_available():
+        warnings.warn(
+            "CUDA unavailable; using CPU for inference/training", stacklevel=2
+        )
+        device = torch.device("cpu")
+    return device
+
 
 class CheckpointManager:
     """Save/load checkpoints with fingerprint validation."""
@@ -128,7 +166,6 @@ class CheckpointManager:
     ) -> dict[str, Any]:
         state: dict[str, Any] = {
             "epoch": epoch,
-            "model": model.state_dict(),
             "optimizer": optimizer.state_dict() if optimizer else None,
             "scheduler": scheduler.state_dict() if scheduler else None,
             "best_metric": best_metric,
@@ -147,7 +184,7 @@ class CheckpointManager:
         state = envelope(
             model,
             self.metadata,
-            **{key: value for key, value in state.items() if key != "model"},
+            **state,
         )
         atomic_save(state, self.latest_path)
         if is_best:

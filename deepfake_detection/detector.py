@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -11,11 +11,10 @@ from PIL import Image
 from torch import nn
 from torchvision import transforms
 
-from orchestration.model_factory import build_model
 from orchestration.runtime import load_inference_weights, resolve_class_labels
 from orchestration.transforms import build_transforms
 
-from .catalog import identity_for_model
+from .catalog import build_model
 from .results import ClassScore, ModelPrediction
 
 
@@ -111,39 +110,32 @@ def _rgb(tensor: torch.Tensor, normalize: bool) -> np.ndarray:
 def load_detector(
     settings,
     *,
-    image_size: int,
     weights: Path,
-    labels,
     device: torch.device,
-    display_name: str | None = None,
 ) -> LoadedDetector:
     """Build once from resolved settings; loading has no download side effects."""
-    if not settings.transforms.eval.to_tensor:
+    if not settings.preprocessing.to_tensor:
         raise ValueError(
             f"{settings.name}: inference transforms require to_tensor=true"
         )
-    kwargs = dict(settings.model.kwargs or {})
-    if "pretrained" in kwargs:
-        kwargs["pretrained"] = False
-    model_config = replace(settings.model, pretrained=False, kwargs=kwargs)
-    model = build_model(model_config, settings.num_classes, image_size=image_size)
+    model = build_model(settings, pretrained=False)
     metadata = load_inference_weights(
         model,
         weights,
         expected={
-            "architecture": identity_for_model(settings.model),
+            "architecture": settings.architecture,
             "num_classes": settings.num_classes,
-            "image_size": image_size,
-            "preprocessing": settings.transforms.eval.model_dump(),
+            "image_size": settings.image_size,
+            "preprocessing": settings.preprocessing.model_dump(),
         },
     )
-    class_labels = resolve_class_labels(metadata, labels, settings.num_classes)
+    class_labels = resolve_class_labels(metadata, settings.labels, settings.num_classes)
     return LoadedDetector(
         settings.name,
-        display_name or settings.name,
+        settings.display_name or settings.name,
         model.to(device).eval(),
-        build_transforms(image_size, settings.transforms.eval, train=False),
-        settings.transforms.eval.normalize,
+        build_transforms(settings.image_size, settings.preprocessing, train=False),
+        settings.preprocessing.normalize,
         class_labels,
         device,
     )
