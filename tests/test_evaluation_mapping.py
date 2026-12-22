@@ -59,7 +59,7 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
     }
     config = tmp_path / "config.json"
     config.write_text(json.dumps(cfg))
-    monkeypatch.setattr("orchestration.engine.build_model", lambda *a, **kw: model)
+    monkeypatch.setattr("deepfake_detection.detector.build_model", lambda *a, **kw: model)
     observed = []
 
     def evaluate(*args):
