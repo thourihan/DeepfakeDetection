@@ -27,6 +27,9 @@ dependencies = [
   "matplotlib==3.10.7",
 ]
 
+[project.scripts]
+deepfake-detection = "deepfake_detection.cli:main"
+
 [project.optional-dependencies]
 ui = ["gradio==5.49.1", "fastapi==0.119.0", "httpx==0.28.1"]
 test = ["pytest>=8,<10", "ruff==0.14.1"]
@@ -35,7 +38,7 @@ test = ["pytest>=8,<10", "ruff==0.14.1"]
 py-modules = ["inference", "web_ui", "train", "download_weights"]
 
 [tool.setuptools.packages.find]
-include = ["deepfake_detection*", "orchestration*", "trainers*"]
+include = ["deepfake_detection*", "orchestration*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

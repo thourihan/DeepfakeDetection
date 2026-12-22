@@ -231,7 +231,8 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
     monkeypatch.setattr(weights, "urlopen", response)
     evaluations = []
 
-    def evaluate(path, *, mode):
+    def evaluate(path, *, mode, models=None, device_override=None, resume_path=None):
+        assert models is device_override is resume_path is None
         assert path == config.resolve() and mode == "inference"
         assert existing.read_bytes() == b"user fine-tuned checkpoint"
         assert missing.read_bytes() == payload

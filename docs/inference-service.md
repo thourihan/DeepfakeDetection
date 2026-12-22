@@ -107,7 +107,7 @@ The supplied release inference config includes this mapping. Custom legacy
 checkpoints require the mapping actually used during their training. The service
 rejects missing, malformed, or conflicting labels instead of guessing fake/real.
 The labeled evaluation engine's saved-class-mapping verification and training
-resume follow-ups remain separate work.
+resume uses an explicit checkpoint path; see [training lifecycle](training.md).
 
 ## UI integration
 
