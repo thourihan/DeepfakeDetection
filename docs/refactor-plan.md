@@ -2,9 +2,10 @@
 
 Tracking issue: [#55](https://github.com/thourihan/DeepfakeDetection/issues/55).
 
-This plan prepares work; it does not implement the refactor. The linked work
-branches have been created from the audit baseline and contain no cleanup commits
-until their implementation starts. Only the documentation branch carries this plan.
+Implementation is proposed in ten stacked PRs, #69–#78. Nothing is merged by this
+plan PR. The code branches now contain their implementation and are ready for
+independent review; the tracker remains open until review, merge and remaining
+verification are resolved.
 
 ## Baseline and objective
 
@@ -118,7 +119,8 @@ flowchart TD
 ```
 
 The diagram summarizes the main ordering; the complete prerequisite lists are in
-the individual issues. No cycles or unmerged dependency branches are required.
+the individual issues. The implementation uses a linear PR stack so all work can
+be reviewed before any architecture changes merge.
 
 ## Execution waves
 
@@ -158,16 +160,37 @@ All ten implementation branches were created remotely at `663afa6`. They are
 reserved starting points, not frozen integration branches or completed solutions.
 Before starting an unused branch, advance it to current main:
 
-```bash
-git fetch origin
-git switch --track origin/fix/partial-gradient-accumulation
-git merge --ff-only origin/main
-```
+The implementation stack is:
 
-If the branch already exists locally, use `git switch <branch>` without --track.
-For a branch with implementation commits, review its divergence and update it
-without overwriting another contributor's work. Do not stack work on unmerged
-architecture changes merely to keep multiple branches active.
+| PR | Goal | Base |
+| --- | --- | --- |
+| [#69](https://github.com/thourihan/DeepfakeDetection/pull/69) | Contract | main |
+| [#70](https://github.com/thourihan/DeepfakeDetection/pull/70) | Accumulation | #69 branch |
+| [#71](https://github.com/thourihan/DeepfakeDetection/pull/71) | Evaluation mappings | #70 branch |
+| [#72](https://github.com/thourihan/DeepfakeDetection/pull/72) | Legacy deletion | #71 branch |
+| [#73](https://github.com/thourihan/DeepfakeDetection/pull/73) | Packaging/test layout | #72 branch |
+| [#74](https://github.com/thourihan/DeepfakeDetection/pull/74) | Catalog/config | #73 branch |
+| [#75](https://github.com/thourihan/DeepfakeDetection/pull/75) | Checkpoints | #74 branch |
+| [#76](https://github.com/thourihan/DeepfakeDetection/pull/76) | Shared detector | #75 branch |
+| [#77](https://github.com/thourihan/DeepfakeDetection/pull/77) | Training state | #76 branch |
+| [#78](https://github.com/thourihan/DeepfakeDetection/pull/78) | Explicit CLI | #77 branch |
+
+Review each PR against its named base and merge in that order. Use merge commits
+to preserve stack ancestry, or rebase dependent branches after squashing. Retarget
+a dependent PR to main after its parent lands, inspect the resulting diff and CI,
+and only then remove the old base branch. Documentation PR #68 is independent.
+
+Final local verification: 141 tests passed with all seven real-release artifact
+checks; four opt-in GPU/accuracy checks skipped. All three released models passed
+Grad-CAM checks. CPU interrupted/resumed training matched exactly. Installed
+commands worked outside the checkout, including cache verification and a Grad-CAM
+prediction reporting CPU fallback when CUDA was requested. Ruff/whitespace checks
+passed. No GPU execution or benchmark accuracy is claimed.
+
+Final physical-Python counts are 2,793 production lines in 27 files and 2,619 test
+lines in 24 files, versus 2,546 and 1,667 at audit time. The 448-line legacy deletion
+is offset by explicit metadata/state/CLI validation; source reduction alone was
+not the success criterion.
 
 For each implementation PR:
 
@@ -181,8 +204,8 @@ For each implementation PR:
   release-artifact verification and the clean quickstart.
 - Request an independent review of the changed boundaries, reproduce findings and
   address them with focused commits. Review is evidence in addition to CI.
-- Merge after review and applicable checks pass. Advance dependent branches from
-  updated main. Delete completed topic branches to avoid another stale branch set.
+- Merge after review and applicable checks pass. Retarget/rebase dependent branches after
+  their parent merges. Delete completed branches after their children are updated.
 
 No runtime cleanup implementation is part of the documentation-plan PR. It references
 #55; merging it must not close the tracking issue or any unfinished child issue.
