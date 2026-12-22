@@ -19,7 +19,7 @@ from .model_factory import build_model, resolve_image_size
 from .runtime import CheckpointManager, RunContext, apply_seed
 from .transforms import TransformSplitConfig, build_transforms
 
-console = Console()
+console = Console(stderr=True)
 
 
 def build_dataloaders(
