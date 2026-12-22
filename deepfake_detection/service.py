@@ -7,7 +7,7 @@ initialization downloads are explicitly enabled by download_missing=True.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass, replace
 from pathlib import Path
 from threading import RLock
@@ -22,6 +22,7 @@ from orchestration.config import load_config, merge_model_config, select_models
 from orchestration.config_schema import OrchestratorConfig
 from orchestration.model_factory import build_model, resolve_image_size
 from orchestration.runtime import load_inference_weights, require_weights_path
+from orchestration.runtime import resolve_class_labels as _class_labels
 from orchestration.transforms import build_transforms
 from orchestration.weights import (
     artifact_for_model,
@@ -86,44 +87,6 @@ class _LoadedModel:
     normalize: bool
     labels: dict[int, str]
 
-
-def _class_labels(metadata, configured, num_classes: int) -> dict[int, str]:
-    checkpoint_labels = None
-    if metadata is not None:
-        if (
-            not isinstance(metadata, Mapping)
-            or not metadata
-            or any(
-                not isinstance(k, str) or not isinstance(v, int) or isinstance(v, bool)
-                for k, v in metadata.items()
-            )
-        ):
-            raise ValueError(
-                "Checkpoint class_to_idx must map class names to integer indices"
-            )
-        checkpoint_labels = {index: label for label, index in metadata.items()}
-        if len(checkpoint_labels) != len(metadata):
-            raise ValueError("Checkpoint class_to_idx contains duplicate indices")
-    labels = (
-        {int(k): str(v) for k, v in configured.items()}
-        if configured is not None
-        else checkpoint_labels
-    )
-    if configured is not None and len(labels) != len(configured):
-        raise ValueError("data.class_labels contains duplicate output indices")
-    if labels is None:
-        raise ValueError(
-            "Checkpoint has no class_to_idx metadata; set data.class_labels explicitly"
-        )
-    if (
-        set(labels) != set(range(num_classes))
-        or len(set(labels.values())) != num_classes
-        or any(not label for label in labels.values())
-    ):
-        raise ValueError("Class labels must uniquely cover every model output index")
-    if checkpoint_labels is not None and labels != checkpoint_labels:
-        raise ValueError("data.class_labels conflicts with checkpoint class_to_idx")
-    return labels
 
 
 def _cam_target(model: nn.Module) -> nn.Module:
