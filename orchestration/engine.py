@@ -35,6 +35,7 @@ from .runtime import (
     load_inference_weights,
     require_num_classes,
     require_weights_path,
+    resolve_class_labels,
 )
 from .transforms import TransformConfig, TransformSplitConfig, build_transforms
 
@@ -390,7 +391,11 @@ def run_inference(
     )
 
     model = build_model(model_cfg.model, model_cfg.num_classes, image_size=image_size).to(device)
-    load_inference_weights(model, weights_path)
+    metadata = load_inference_weights(model, weights_path)
+    labels = resolve_class_labels(metadata, data_cfg.class_labels, model_cfg.num_classes)
+    expected_mapping = {label: index for index, label in labels.items()}
+    if dataset.class_to_idx != expected_mapping:
+        raise ValueError("Evaluation class mapping disagrees with checkpoint/configured labels")
 
     from .evaluation import evaluate_classifier
 

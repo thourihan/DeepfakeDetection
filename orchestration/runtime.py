@@ -50,6 +50,45 @@ def load_inference_weights(model: torch.nn.Module, path: Path | None) -> dict[st
     return class_to_idx
 
 
+def resolve_class_labels(metadata, configured, num_classes: int) -> dict[int, str]:
+    checkpoint_labels = None
+    if metadata is not None:
+        if (
+            not isinstance(metadata, Mapping)
+            or not metadata
+            or any(
+                not isinstance(k, str) or not isinstance(v, int) or isinstance(v, bool)
+                for k, v in metadata.items()
+            )
+        ):
+            raise ValueError(
+                "Checkpoint class_to_idx must map class names to integer indices"
+            )
+        checkpoint_labels = {index: label for label, index in metadata.items()}
+        if len(checkpoint_labels) != len(metadata):
+            raise ValueError("Checkpoint class_to_idx contains duplicate indices")
+    labels = (
+        {int(k): str(v) for k, v in configured.items()}
+        if configured is not None
+        else checkpoint_labels
+    )
+    if configured is not None and len(labels) != len(configured):
+        raise ValueError("data.class_labels contains duplicate output indices")
+    if labels is None:
+        raise ValueError(
+            "Checkpoint has no class_to_idx metadata; set data.class_labels explicitly"
+        )
+    if (
+        set(labels) != set(range(num_classes))
+        or len(set(labels.values())) != num_classes
+        or any(not label for label in labels.values())
+    ):
+        raise ValueError("Class labels must uniquely cover every model output index")
+    if checkpoint_labels is not None and labels != checkpoint_labels:
+        raise ValueError("data.class_labels conflicts with checkpoint class_to_idx")
+    return labels
+
+
 @dataclass
 class RunContext:
     """Filesystem + runtime info for a single model run."""
