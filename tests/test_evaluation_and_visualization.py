@@ -22,7 +22,7 @@ def test_custom_resolution_forward():
 
 
 def test_shared_resolution_precedence():
-    from orchestration.config_schema import OrchestratorConfig
+    from deepfake_detection.config_schema import OrchestratorConfig
 
     raw = {
         "data": {"root": "unused", "img_size": 128},
@@ -68,7 +68,7 @@ def test_one_class_evaluation_rejected(tmp_path):
 
 
 def test_validation_threshold_metrics_and_plots(tmp_path):
-    from orchestration.evaluation import evaluate_classifier
+    from deepfake_detection.evaluation import evaluate_classifier
 
     class Scores(torch.nn.Module):
         def probabilities(self, x):

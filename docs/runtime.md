@@ -1,13 +1,13 @@
 # Runtime ownership
 
 - `deepfake_detection.settings` validates/resolves model settings; only historical
-  inputs pass through `orchestration.config_schema`.
+  inputs pass through `deepfake_detection.config_schema`.
 - `catalog.build_model` constructs models. There is no second builder registry.
 - `detector.LoadedDetector` owns a model, transform, labels, device, scores and
   Grad-CAM. Image prediction and dataset evaluation use its guarded softmax path.
 - `InferenceService` owns selection, cached detectors, shared RGB/EXIF decoding and
   request locking. Results and visualization remain presentation-only objects.
-- `orchestration.weights` validates full download plans before any side effects;
+- `deepfake_detection.weights` validates full download plans before any side effects;
   loading itself never downloads. Existing user checkpoints are preserved.
 - The CLI calls `training.train_model` or `evaluation.evaluate_model` directly.
   `RunContext.create` owns run directories/snapshots; checkpoint publication and

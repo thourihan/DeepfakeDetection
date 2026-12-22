@@ -5,8 +5,8 @@ import torch
 from pydantic import ValidationError
 
 from deepfake_detection.checkpoints import DetectorMetadata, envelope, read_payload
-from orchestration.runtime import load_inference_weights
-from orchestration.transforms import TransformConfig
+from deepfake_detection.runtime import load_inference_weights
+from deepfake_detection.transforms import TransformConfig
 
 
 @pytest.fixture
@@ -77,7 +77,7 @@ def test_architecture_aliases_are_compatible(tmp_path, metadata, stored, configu
 
 
 def test_all_supported_build_forms_use_canonical_identity():
-    from orchestration.config_schema import OrchestratorConfig
+    from deepfake_detection.config_schema import OrchestratorConfig
 
     forms = [
         {"kind": "timm", "id": "efficientformerv2_s1"},

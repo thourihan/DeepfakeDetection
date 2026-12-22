@@ -5,6 +5,8 @@ runtime. Add `ui` for Gradio, `models` for released EfficientNet/FasterViT, and
 `train` for training terminal output. `requirements.txt` retains the full profile;
 headless/UI requirement files select the smaller core/UI profiles.
 The console entrypoint and `python -m deepfake_detection` are equivalent.
+With the `ui` extra, launch Gradio via `deepfake-detection-ui` or
+`python -m deepfake_detection.web_ui`.
 
 ```bash
 deepfake-detection weights --config config/predict.yaml
@@ -30,9 +32,10 @@ arguments.
 Root scripts remain compatibility wrappers. `inference.py --image ...` delegates
 to predict; its historical no-image evaluation mode prints a deprecation message
 to stderr and delegates to evaluate. `train.py` and `download_weights.py` delegate
-to train and weights. `web_ui.py` continues to use the public inference service;
+to train and weights. `web_ui.py` delegates to the packaged UI and continues to use the public inference service;
 UI replacement remains a separate product change.
 
 When running outside this checkout, provide explicit config and checkpoint paths.
 The installed package imports independently of cwd; example configs and sample
-images remain repository resources, not an implicit dataset installation.
+images remain repository resources, not files installed in the wheel. Relative
+paths in a user-supplied config continue to resolve against the working directory.

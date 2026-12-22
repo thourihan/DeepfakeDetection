@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-from deepfake_detection.catalog import ReleaseArtifact
+from .catalog import ReleaseArtifact
 
 
 def require_weights_path(path: Path | None) -> Path:
@@ -47,7 +47,7 @@ def validate_release_labels(labels) -> None:
 
 def artifact_for_model(settings) -> ReleaseArtifact:
     """Only map the known released topologies; never guess from an alias/name."""
-    from deepfake_detection.catalog import architecture
+    from .catalog import architecture
 
     spec = architecture(settings.architecture)
     kwargs = settings.kwargs
@@ -139,7 +139,7 @@ def download_config_weights(
     By default, verify existing files as official release artifacts. Evaluation
     uses missing_only=True to preserve arbitrary existing trained checkpoints.
     """
-    from deepfake_detection.settings import load_config
+    from .settings import load_config
 
     return prepare_weights(
         load_config(config_path).selected(models),

@@ -84,7 +84,7 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
         observed.append(1)
         return {"accuracy": 1.0}
 
-    monkeypatch.setattr("orchestration.evaluation.evaluate_classifier", evaluate)
+    monkeypatch.setattr("deepfake_detection.evaluation.evaluate_classifier", evaluate)
     if valid:
         run_dataset(config, mode="inference")
         assert observed == [1]

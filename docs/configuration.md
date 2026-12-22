@@ -20,7 +20,8 @@ size, preprocessing and labels. Unknown fields and invalid selections fail early
 Weights without saved labels need an explicit mapping; checkpoint labels must agree.
 
 Historical `config/inference.yaml`, `train.yaml`, `smoke.yaml`, and Python callers
-constructing `OrchestratorConfig` still work. `orchestration/config_schema.py`
+constructing `OrchestratorConfig` still work via
+`deepfake_detection.config_schema.OrchestratorConfig`. The adapter
 validates/normalizes those inputs once, including defaults, per-model overrides,
 transform inheritance and historical builder names. It returns the same resolved
 settings used by modern prediction. Runtime code never merges defaults or converts
@@ -44,3 +45,7 @@ Settings/catalog imports load no PyTorch, UI or training code. The removed inter
 `config`, `model_factory`, `model_registry`, `engine` and `orchestrator` modules are
 replaced by this loader, `catalog.build_model`, and direct training/evaluation
 functions. Public service/results, root scripts and checkpoint formats are retained.
+
+The old `orchestration.*` Python import paths are retired; import the corresponding
+modules from `deepfake_detection` instead. Recognized historical YAML builder names
+are configuration identifiers, not Python imports, and remain accepted unchanged.

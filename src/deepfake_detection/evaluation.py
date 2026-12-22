@@ -10,10 +10,9 @@ import matplotlib
 from torch.utils.data import DataLoader
 from torchvision import datasets
 
-from deepfake_detection.images import open_rgb
-from deepfake_detection.settings import DataConfig, DetectorSettings
-
+from .images import open_rgb
 from .runtime import RunContext, require_num_classes, require_weights_path
+from .settings import DataConfig, DetectorSettings
 from .transforms import build_transforms
 
 matplotlib.use("Agg")
@@ -122,7 +121,7 @@ def evaluate_model(
         persistent_workers=num_workers > 0,
     )
 
-    from deepfake_detection.detector import load_detector
+    from .detector import load_detector
 
     detector = load_detector(
         model_cfg,

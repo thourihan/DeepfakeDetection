@@ -26,6 +26,7 @@ dependencies = [
 
 [project.scripts]
 deepfake-detection = "deepfake_detection.cli:main"
+deepfake-detection-ui = "deepfake_detection.web_ui:main"
 
 [project.optional-dependencies]
 models = ["efficientnet_pytorch==0.7.1", "fastervit==1.0.0"]
@@ -33,11 +34,10 @@ train = ["rich==14.2.0"]
 ui = ["gradio==5.49.1", "fastapi==0.119.0", "httpx==0.28.1"]
 test = ["pytest>=8,<10", "ruff==0.14.1"]
 
-[tool.setuptools]
-py-modules = ["inference", "web_ui", "train", "download_weights"]
-
 [tool.setuptools.packages.find]
-include = ["deepfake_detection*", "orchestration*"]
+where = ["src"]
+include = ["deepfake_detection*"]
+namespaces = false
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

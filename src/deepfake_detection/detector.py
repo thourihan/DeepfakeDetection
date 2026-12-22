@@ -11,11 +11,10 @@ from PIL import Image
 from torch import nn
 from torchvision import transforms
 
-from orchestration.runtime import load_inference_weights, resolve_class_labels
-from orchestration.transforms import build_transforms
-
 from .catalog import build_model
 from .results import ClassScore, ModelPrediction
+from .runtime import load_inference_weights, resolve_class_labels
+from .transforms import build_transforms
 
 
 @dataclass

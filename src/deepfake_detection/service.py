@@ -12,15 +12,14 @@ from threading import RLock
 
 from PIL import Image
 
-from orchestration.runtime import resolve_device
-from orchestration.weights import prepare_weights
-
 from .detector import load_detector
 from .images import open_rgb
 from .results import ClassScore as ClassScore
 from .results import InferenceResult as InferenceResult
 from .results import ModelPrediction as ModelPrediction
+from .runtime import resolve_device
 from .settings import PredictSettings, load_config, select_models
+from .weights import prepare_weights
 
 ImageInput = Image.Image | str | Path
 

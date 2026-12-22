@@ -7,9 +7,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from orchestration.transforms import TransformConfig
-
 from .catalog import architecture
+from .transforms import TransformConfig
 
 
 class StrictSettings(BaseModel):
@@ -178,6 +177,6 @@ def load_config(path: str | Path) -> PredictSettings | DatasetSettings:
         raw = yaml.safe_load(handle)
     if isinstance(raw, dict) and raw.get("mode") == "predict":
         return PredictSettings.model_validate(raw)
-    from orchestration.config_schema import OrchestratorConfig
+    from .config_schema import OrchestratorConfig
 
     return OrchestratorConfig.model_validate(raw)

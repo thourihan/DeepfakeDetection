@@ -79,7 +79,7 @@ def test_dataset_commands_without_training_block(
             torch.nn.Conv2d(3, 2, 1), torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten()
         )
 
-    from orchestration import training
+    from deepfake_detection import training
 
     original_loaders = training.build_dataloaders
 
@@ -89,7 +89,7 @@ def test_dataset_commands_without_training_block(
         return original_loaders(**{**kwargs, "num_workers": 0})
 
     monkeypatch.setattr(training, "build_dataloaders", serial_loaders)
-    monkeypatch.setattr("orchestration.training.build_model", build)
+    monkeypatch.setattr("deepfake_detection.training.build_model", build)
     monkeypatch.setattr("deepfake_detection.detector.build_model", build)
     make_dataset(tmp_path / "data", num_per_class=2)
     weights = tmp_path / "weights.ckpt"
@@ -132,8 +132,8 @@ def test_dataset_commands_without_training_block(
 
 
 def test_evaluation_snapshot_accepts_absent_training_settings(tmp_path):
+    from deepfake_detection.runtime import RunContext
     from deepfake_detection.settings import DataConfig, DetectorSettings
-    from orchestration.runtime import RunContext
 
     settings = DetectorSettings(
         architecture="timm:resnet18", output_dir=tmp_path / "runs"

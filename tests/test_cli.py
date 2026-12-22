@@ -13,15 +13,17 @@ from deepfake_detection.catalog import build_model
 from deepfake_detection.cli import main
 from deepfake_detection.settings import DetectorSettings
 
+from .support import ROOT
+
 
 @pytest.mark.parametrize("command", ["predict", "evaluate", "train", "weights"])
-def test_command_help_is_lightweight(command):
+def test_command_help_is_lightweight(command, tmp_path):
     script = (
         "from deepfake_detection.cli import main; import sys; "
         + f"\ntry: main([{command!r},'--help'])\nexcept SystemExit as e: assert e.code == 0\nassert 'torch' not in sys.modules\nassert 'gradio' not in sys.modules"
     )
     subprocess.run(
-        [sys.executable, "-c", script], check=True, capture_output=True, text=True
+        [sys.executable, "-I", "-c", script], cwd=tmp_path, check=True, capture_output=True, text=True
     )
 
 
@@ -29,6 +31,19 @@ def test_predict_requires_images():
     with pytest.raises(SystemExit) as error:
         main(["predict"])
     assert error.value.code == 2
+
+
+@pytest.mark.parametrize(
+    "script", ["inference.py", "train.py", "download_weights.py", "web_ui.py"]
+)
+def test_checkout_entrypoints_delegate_to_installed_package(script, tmp_path):
+    subprocess.run(
+        [sys.executable, "-I", str(ROOT / script), "--help"],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
 
 
 def test_predict_json_reports_effective_cpu(tmp_path):
@@ -57,6 +72,7 @@ def test_predict_json_reports_effective_cpu(tmp_path):
     run = subprocess.run(
         [
             sys.executable,
+            "-I",
             "-m",
             "deepfake_detection",
             "predict",
@@ -71,6 +87,7 @@ def test_predict_json_reports_effective_cpu(tmp_path):
             "--output-dir",
             str(tmp_path / "out"),
         ],
+        cwd=tmp_path,
         check=True,
         capture_output=True,
         text=True,
