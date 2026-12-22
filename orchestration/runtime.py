@@ -171,7 +171,7 @@ class CheckpointManager:
 
 
 # ---------------------------------------------------------------------------
-# Utilities (formerly in train_env.py — kept here so callers have one import)
+# Shared seed and dataset validation utilities
 # ---------------------------------------------------------------------------
 
 
