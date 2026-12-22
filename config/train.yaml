@@ -20,7 +20,7 @@ defaults:
     num_workers: 8
     lr: 1.0e-4
     weight_decay: 5.0e-2
-    resume: auto
+    resume: null  # Set an explicit latest.ckpt path to resume
   inference:
     batch_size: 64
     num_workers: 4

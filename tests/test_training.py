@@ -13,7 +13,7 @@ class TestWarmup:
     def test_warmup_freezes_backbone(
         self, tmp_path, make_dataset, write_config, monkeypatch
     ):
-        from orchestration import engine
+        from orchestration import training as engine
         from orchestration.orchestrator import orchestrate
 
         make_dataset(tmp_path / "data")

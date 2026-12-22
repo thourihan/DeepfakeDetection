@@ -132,9 +132,9 @@ def test_service_downloads_only_missing_selected_weights(tmp_path, monkeypatch):
 
     monkeypatch.setattr("orchestration.weights.urlopen", response)
     monkeypatch.setattr(
-        "deepfake_detection.service.artifact_for_model", lambda *a: artifact(payload)
+        "orchestration.weights.artifact_for_model", lambda *a: artifact(payload)
     )
-    monkeypatch.setattr("deepfake_detection.service.build_model", build)
+    monkeypatch.setattr("deepfake_detection.detector.build_model", build)
     existing = tmp_path / "existing.pth"
     existing.write_bytes(payload)
     missing = tmp_path / "missing.pth"
@@ -231,7 +231,8 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
     monkeypatch.setattr(weights, "urlopen", response)
     evaluations = []
 
-    def evaluate(path, *, mode):
+    def evaluate(path, *, mode, models=None, device_override=None, resume_path=None):
+        assert models is device_override is resume_path is None
         assert path == config.resolve() and mode == "inference"
         assert existing.read_bytes() == b"user fine-tuned checkpoint"
         assert missing.read_bytes() == payload

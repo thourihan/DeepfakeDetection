@@ -56,7 +56,9 @@ def test_cached_models_subsets_and_serializable_scores(configured_service, monke
     path, cfg = configured_service
     cfg["defaults"]["model"]["pretrained"] = True
     path.write_text(json.dumps(cfg))
-    original = module.build_model
+    import deepfake_detection.detector as detector_module
+
+    original = detector_module.build_model
     calls = []
 
     def build(*args, **kwargs):
@@ -64,7 +66,7 @@ def test_cached_models_subsets_and_serializable_scores(configured_service, monke
         calls.append(1)
         return original(*args, **kwargs)
 
-    monkeypatch.setattr(module, "build_model", build)
+    monkeypatch.setattr(detector_module, "build_model", build)
     service = module.InferenceService.from_config(configured_service[0])
     image = Image.new("L", (128, 128), 80)
     first = service.predict(image, gradcam=False)
@@ -294,7 +296,7 @@ def test_interfaces_keep_their_own_service(tmp_path, monkeypatch):
     ],
 )
 def test_invalid_checkpoint_labels_are_rejected(mapping):
-    from deepfake_detection.service import _class_labels
+    from orchestration.runtime import resolve_class_labels as _class_labels
 
     with pytest.raises(ValueError):
         _class_labels(mapping, None, 2)

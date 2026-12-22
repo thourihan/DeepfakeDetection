@@ -2,10 +2,14 @@
 
 Tracking issue: [#55](https://github.com/thourihan/DeepfakeDetection/issues/55).
 
-Implementation is proposed in ten stacked PRs, #69–#78. Nothing is merged by this
-plan PR. The code branches now contain their implementation and are ready for
-independent review; the tracker remains open until review, merge and remaining
-verification are resolved.
+Status: completed by the final integration into main. PRs #68–#78 and all their
+review fixes are retained in that history. The integrated stack passed 154 tests,
+including all seven release-artifact checks; four opt-in GPU/accuracy checks were
+skipped. No GPU execution or benchmark accuracy is claimed.
+
+The plan below records the original scope, baseline and review workflow. The
+remaining config/compatibility simplification is a future deletion-focused pass,
+not an unfinished promise of this completed cleanup.
 
 ## Baseline and objective
 
