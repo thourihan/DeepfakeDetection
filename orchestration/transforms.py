@@ -20,10 +20,12 @@ Example YAML (``train.yaml``)::
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, ConfigDict
-from torchvision import transforms
+
+if TYPE_CHECKING:
+    from torchvision import transforms
 
 # ---------------------------------------------------------------------------
 # Typed configuration
@@ -80,11 +82,19 @@ class TransformSplitConfig(BaseModel):
         """
         train_merged = {
             **self.train.model_dump(),
-            **(other.train.model_dump(exclude_unset=True) if "train" in other.model_fields_set else {}),
+            **(
+                other.train.model_dump(exclude_unset=True)
+                if "train" in other.model_fields_set
+                else {}
+            ),
         }
         eval_merged = {
             **self.eval.model_dump(),
-            **(other.eval.model_dump(exclude_unset=True) if "eval" in other.model_fields_set else {}),
+            **(
+                other.eval.model_dump(exclude_unset=True)
+                if "eval" in other.model_fields_set
+                else {}
+            ),
         }
         return TransformSplitConfig(
             train=TransformConfig(**train_merged),
@@ -105,7 +115,9 @@ def _ensure_rgb(image):
     return image.convert("RGB") if image.mode != "RGB" else image
 
 
-def build_transforms(image_size: int, config: TransformConfig, *, train: bool) -> transforms.Compose:
+def build_transforms(
+    image_size: int, config: TransformConfig, *, train: bool
+) -> transforms.Compose:
     """Build a ``torchvision.transforms.Compose`` pipeline from a typed config.
 
     Parameters
@@ -120,6 +132,8 @@ def build_transforms(image_size: int, config: TransformConfig, *, train: bool) -
         Informational flag — the actual augmentation behaviour is driven by
         *config* flags, not this argument.  Kept for call-site clarity.
     """
+    from torchvision import transforms
+
     _ = train  # explicit: behaviour is fully determined by config flags
 
     ops: list[Any] = []

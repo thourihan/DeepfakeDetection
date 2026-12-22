@@ -36,6 +36,10 @@ def service(tmp_path, monkeypatch, constructed_models):
         checkpoint,
     )
     monkeypatch.setattr("deepfake_detection.service.build_model", build)
+    # The fake topology has an explicit test-only CAM capability.
+    monkeypatch.setattr(
+        "deepfake_detection.service._cam_target", lambda model: model[0]
+    )
     config = OrchestratorConfig.model_validate(
         {
             "device": "cpu",
