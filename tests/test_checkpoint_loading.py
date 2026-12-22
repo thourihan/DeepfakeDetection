@@ -3,14 +3,11 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-if str(ROOT) not in sys.path:
-    sys.path.insert(0, str(ROOT))
+from .support import ROOT  # noqa: E402
 
 torch = pytest.importorskip("torch")
 
@@ -112,14 +109,15 @@ def test_default_selection_only_uses_released_models():
 @pytest.mark.parametrize(
     "name", ["efficientformerv2_s1", "efficientnet_b3", "faster_vit_2_224"]
 )
-def test_released_checkpoint_loads_and_predicts(name):
+@pytest.mark.artifact
+def test_released_checkpoint_loads_and_predicts(name, release_config):
     from PIL import Image
 
     from orchestration.model_factory import build_model
     from orchestration.orchestrator import load_config, merge_model_config
     from orchestration.transforms import build_transforms
 
-    cfg = load_config(ROOT / "config/inference.yaml")
+    cfg = load_config(release_config)
     resolved = merge_model_config(
         name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data
     )
@@ -142,14 +140,21 @@ def test_released_checkpoint_loads_and_predicts(name):
     assert torch.isfinite(logits).all()
 
 
-def test_ui_loads_released_default_and_generates_gradcam(tmp_path, monkeypatch):
+@pytest.mark.artifact
+def test_ui_loads_released_default_and_generates_gradcam(
+    tmp_path, monkeypatch, release_config
+):
     import web_ui
+    from orchestration.config import load_config
 
-    if not (ROOT / "weights/efficientformerv2_s1.pth").is_file():
+    weights_path = Path(
+        load_config(release_config).models["efficientformerv2_s1"].inference.weights
+    )
+    if not weights_path.is_file():
         pytest.skip("Download v0.3.0 release weights to exercise Grad-CAM")
     monkeypatch.chdir(ROOT)
     monkeypatch.setattr(web_ui, "EXPORT_DIR", tmp_path)
-    web_ui.initialize_from_config(ROOT / "config/inference.yaml")
+    web_ui.initialize_from_config(release_config)
     from PIL import Image
 
     with Image.open(ROOT / "docs/images/donald-trump-real.jpg") as image:
