@@ -115,3 +115,10 @@ artifacts matched their pinned sizes and digests. The optional UI's localhost
 configuration endpoint responded correctly and the server shut down cleanly.
 The full suite in the fresh environment passed 81 tests, with three accuracy
 training tests deselected; Ruff, whitespace and dependency checks passed.
+
+## Planned structural cleanup
+
+The next cleanup is tracked in [issue #55](https://github.com/thourihan/DeepfakeDetection/issues/55).
+See [the refactor plan](refactor-plan.md) for independently scoped issues, prepared
+branches, dependencies, compatibility requirements, and merge gates. The plan
+prepares implementation; it does not mark any runtime cleanup as completed.
