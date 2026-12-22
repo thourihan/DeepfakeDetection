@@ -1,0 +1,205 @@
+import json
+
+import pytest
+import torch
+from pydantic import ValidationError
+
+from orchestration.config_schema import TrainingConfig
+from orchestration.orchestrator import orchestrate
+from orchestration.runtime import (
+    CheckpointManager,
+    apply_seed,
+    capture_rng,
+    restore_rng,
+)
+
+
+@pytest.mark.parametrize("resume", [True, False, "auto", "true", "", "yes"])
+def test_resume_requires_explicit_path(resume):
+    with pytest.raises(ValidationError, match="explicit checkpoint"):
+        TrainingConfig(resume=resume)
+
+
+def test_rng_restores_python_numpy_and_torch():
+    import random
+
+    import numpy as np
+
+    apply_seed(3)
+    state = capture_rng()
+    expected = (random.random(), np.random.rand(), torch.rand(3))
+    apply_seed(9)
+    restore_rng(state)
+    assert (random.random(), np.random.rand()) == expected[:2]
+    torch.testing.assert_close(torch.rand(3), expected[2], rtol=0, atol=0)
+
+
+class Tiny(torch.nn.Module):
+    def __init__(self):
+        super().__init__()
+        self.features = torch.nn.Sequential(
+            torch.nn.Conv2d(3, 2, 1),
+            torch.nn.AdaptiveAvgPool2d(1),
+            torch.nn.Flatten(),
+            torch.nn.Dropout(0.2),
+        )
+        self.fc = torch.nn.Linear(2, 2)
+        self._deepfake_architecture = "timm:resnet18"
+
+    def forward(self, x):
+        return self.fc(self.features(x))
+
+
+def test_interrupted_resume_matches_uninterrupted(
+    tmp_path, make_dataset, write_config, monkeypatch
+):
+    monkeypatch.setattr("orchestration.training.build_model", lambda *a, **kw: Tiny())
+    make_dataset(tmp_path / "data")
+    path = tmp_path / "config.json"
+
+    def config(output):
+        write_config(
+            path,
+            data_root=tmp_path / "data",
+            output_root=output,
+            epochs=3,
+            warmup_epochs=1,
+        )
+        raw = json.loads(path.read_text())
+        raw["defaults"]["training"].update(batch_size=3, accum_steps=2)
+        path.write_text(json.dumps(raw))
+        return raw
+
+    config(tmp_path / "full")
+    orchestrate(path, mode="training")
+    full_path = next((tmp_path / "full").rglob("latest.ckpt"))
+    full = torch.load(full_path, weights_only=True)
+    config(tmp_path / "partial")
+    save = CheckpointManager.save
+
+    def interrupted(self, **kwargs):
+        result = save(self, **kwargs)
+        if kwargs["epoch"] == 0:
+            raise InterruptedError(
+                "simulated process interruption after epoch checkpoint"
+            )
+        return result
+
+    monkeypatch.setattr(CheckpointManager, "save", interrupted)
+    with pytest.raises(InterruptedError):
+        orchestrate(path, mode="training")
+    checkpoint = next((tmp_path / "partial").rglob("latest.ckpt"))
+    monkeypatch.setattr(CheckpointManager, "save", save)
+    raw = config(tmp_path / "resumed")
+    raw["defaults"]["training"]["resume"] = str(checkpoint)
+    # Initialization flags must not change resume topology identity.
+    raw["defaults"]["model"]["pretrained"] = True
+    path.write_text(json.dumps(raw))
+    from orchestration import training
+
+    original_epoch = training._run_epoch
+    calls = []
+
+    def tracked_epoch(*args, **kwargs):
+        calls.append(1)
+        return original_epoch(*args, **kwargs)
+
+    monkeypatch.setattr(training, "_run_epoch", tracked_epoch)
+    orchestrate(path, mode="training")
+    assert len(calls) == 2, "resume must not rerun warmup or completed epochs"
+    resumed = torch.load(
+        next((tmp_path / "resumed").rglob("latest.ckpt")), weights_only=True
+    )
+    for name, value in full["model"].items():
+        torch.testing.assert_close(resumed["model"][name], value, rtol=0, atol=0)
+    for key in (
+        "epoch",
+        "best_metric",
+        "best_epoch",
+        "epochs_no_improve",
+        "scheduler",
+        "scaler",
+    ):
+        assert resumed[key] == full[key]
+    torch.testing.assert_close(
+        resumed["rng"]["torch"], full["rng"]["torch"], rtol=0, atol=0
+    )
+    assert resumed["optimizer"]["param_groups"] == full["optimizer"]["param_groups"]
+    for state_id, values in full["optimizer"]["state"].items():
+        for key, value in values.items():
+            torch.testing.assert_close(
+                resumed["optimizer"]["state"][state_id][key], value, rtol=0, atol=0
+            )
+    snapshots = list((tmp_path / "resumed").rglob("config_snapshot.json"))
+    snapshot = json.loads(snapshots[0].read_text())
+    assert snapshot["effective_device"] == "cpu"
+    assert snapshot["seed"] == raw["seed"]
+
+
+def test_run_directories_do_not_collide(tmp_path, write_config):
+    from orchestration.config import load_config, merge_model_config
+    from orchestration.orchestrator import create_run_context
+
+    path = tmp_path / "cfg.json"
+    write_config(path, data_root=tmp_path / "data", output_root=tmp_path / "runs")
+    config = load_config(path)
+    name = config.selection[0]
+    settings = merge_model_config(
+        name, cfg=config.models[name], defaults=config.defaults, data_cfg=config.data
+    )
+    first = create_run_context(settings, torch.device("cpu"), 1)
+    second = create_run_context(settings, torch.device("cpu"), 1)
+    assert first.run_dir != second.run_dir
+    assert first.run_dir.is_dir() and second.run_dir.is_dir()
+
+
+@pytest.mark.parametrize("problem", ["missing_rng", "changed_controls"])
+def test_resume_rejects_incomplete_or_changed_training_state(tmp_path, problem):
+    from types import SimpleNamespace
+
+    from deepfake_detection.checkpoints import DetectorMetadata
+    from orchestration.transforms import TransformConfig
+
+    model = Tiny()
+    optimizer = torch.optim.AdamW(model.parameters())
+    scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=3)
+    scaler = torch.amp.GradScaler(enabled=False)
+    metadata = DetectorMetadata(
+        architecture="timm:resnet18",
+        num_classes=2,
+        image_size=32,
+        preprocessing=TransformConfig(),
+        class_to_idx={"fake": 0, "real": 1},
+    )
+    manager = CheckpointManager(
+        SimpleNamespace(checkpoints_dir=tmp_path),
+        fingerprint={"one": 1},
+        metadata=metadata,
+    )
+    signature = {"epochs": 3}
+    state = manager.save(
+        epoch=0,
+        model=model,
+        optimizer=optimizer,
+        scheduler=scheduler,
+        scaler=scaler,
+        best_metric=0.5,
+        best_epoch=0,
+        extra={
+            "training_signature": signature,
+            "epochs_no_improve": 0,
+            "warmup_completed": True,
+        },
+    )
+    if problem == "missing_rng":
+        state.pop("rng")
+        torch.save(state, manager.latest_path)
+    with pytest.raises(ValueError, match="complete training state|mismatch"):
+        manager.load(
+            path=manager.latest_path,
+            model=model,
+            optimizer=optimizer,
+            scheduler=scheduler,
+            scaler=scaler,
+            signature={"epochs": 4} if problem == "changed_controls" else signature,
+        )

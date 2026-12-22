@@ -6,6 +6,7 @@ import argparse
 import json
 from datetime import datetime
 from pathlib import Path
+from uuid import uuid4
 
 import torch
 from rich.console import Console
@@ -26,18 +27,26 @@ console = Console()
 
 
 def create_run_context(
-    model_cfg: ResolvedModelConfig, device: torch.device, seed: int | None
+    model_cfg: ResolvedModelConfig,
+    device: torch.device,
+    seed: int | None,
+    data_cfg=None,
 ) -> RunContext:
-    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f") + "-" + uuid4().hex[:8]
     run_dir = (model_cfg.output_dir / timestamp).expanduser().resolve()
     checkpoints_dir = run_dir / "checkpoints"
     logs_dir = run_dir / "logs"
     plots_dir = run_dir / "plots"
-    for path in (run_dir, checkpoints_dir, logs_dir, plots_dir):
+    run_dir.mkdir(parents=True, exist_ok=False)
+    for path in (checkpoints_dir, logs_dir, plots_dir):
         path.mkdir(parents=True, exist_ok=True)
 
     snapshot = {
         "model": model_cfg.name,
+        "effective_device": str(device),
+        "seed": seed,
+        "data": data_cfg.model_dump() if data_cfg is not None else None,
+        "model_fingerprint": model_cfg.model_fingerprint,
         "model_cfg": model_cfg.model.__dict__,
         "training": model_cfg.training.model_dump(),
         "inference": model_cfg.inference.model_dump(),
@@ -76,7 +85,7 @@ def orchestrate(config_path: Path, *, mode: str) -> None:
         resolved = merge_model_config(
             name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data
         )
-        run_context = create_run_context(resolved, device, cfg.seed)
+        run_context = create_run_context(resolved, device, cfg.seed, cfg.data)
         engine_cfg = resolved.to_engine_config()
 
         if mode == "training":
