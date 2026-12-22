@@ -106,7 +106,9 @@ class RunContext:
         snapshot = {
             "model": settings.name,
             "model_cfg": settings.model_dump(mode="json"),
-            "training": settings.training.model_dump(),
+            "training": settings.training.model_dump()
+            if settings.training is not None
+            else None,
             "inference": {
                 "weights": settings.weights,
                 "split": settings.split,

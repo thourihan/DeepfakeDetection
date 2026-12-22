@@ -25,6 +25,8 @@ validates/normalizes those inputs once, including defaults, per-model overrides,
 transform inheritance and historical builder names. It returns the same resolved
 settings used by modern prediction. Runtime code never merges defaults or converts
 prediction settings into legacy configurations. Dataset commands require a root.
+For `mode: dataset`, omitted/null training settings resolve to `TrainingConfig`
+defaults; prediction-only settings keep training absent.
 
 Legacy image-size precedence remains inference override, training override, model
 size, model kwargs size, dataset size; training ignores the inference override.

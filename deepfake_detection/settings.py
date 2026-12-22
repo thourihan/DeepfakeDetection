@@ -163,6 +163,13 @@ class DatasetSettings(PredictSettings):
     data: DataConfig
     seed: int | None = None
 
+    @model_validator(mode="after")
+    def resolve_training_defaults(self):
+        for model in self.models.values():
+            if model.training is None:
+                model.training = TrainingConfig()
+        return self
+
 
 def load_config(path: str | Path) -> PredictSettings | DatasetSettings:
     import yaml

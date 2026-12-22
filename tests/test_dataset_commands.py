@@ -64,3 +64,82 @@ def test_orchestrator_train_then_infer(
 
 
 pytestmark = pytest.mark.integration
+
+
+@pytest.mark.parametrize("command", ["train", "evaluate"])
+@pytest.mark.parametrize("training_field", [{}, {"training": None}])
+def test_dataset_commands_without_training_block(
+    tmp_path, make_dataset, monkeypatch, command, training_field
+):
+    from deepfake_detection.cli import main
+    from deepfake_detection.settings import TrainingConfig, load_config
+
+    def build(*args, **kwargs):
+        return torch.nn.Sequential(
+            torch.nn.Conv2d(3, 2, 1), torch.nn.AdaptiveAvgPool2d(1), torch.nn.Flatten()
+        )
+
+    from orchestration import training
+
+    original_loaders = training.build_dataloaders
+
+    def serial_loaders(**kwargs):
+        # Check the resolved default without spawning workers for this tiny fixture.
+        assert kwargs["num_workers"] == TrainingConfig().num_workers
+        return original_loaders(**{**kwargs, "num_workers": 0})
+
+    monkeypatch.setattr(training, "build_dataloaders", serial_loaders)
+    monkeypatch.setattr("orchestration.training.build_model", build)
+    monkeypatch.setattr("deepfake_detection.detector.build_model", build)
+    make_dataset(tmp_path / "data", num_per_class=2)
+    weights = tmp_path / "weights.ckpt"
+    torch.save(
+        {"model": build().state_dict(), "class_to_idx": {"fake": 0, "real": 1}}, weights
+    )
+    raw = {
+        "mode": "dataset",
+        "device": "cpu",
+        "data": {"root": str(tmp_path / "data")},
+        "models": {
+            "one": {
+                "architecture": "timm:resnet18",
+                "image_size": 32,
+                "weights": str(weights),
+                "num_workers": 0,
+                "batch_size": 4,
+                "output_dir": str(tmp_path / "runs"),
+                **training_field,
+            }
+        },
+    }
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(raw))
+    assert load_config(path).models["one"].training == TrainingConfig()
+    main([command, "--config", str(path)])
+    snapshot = json.loads(
+        next((tmp_path / "runs").rglob("config_snapshot.json")).read_text()
+    )
+    assert snapshot["training"] == TrainingConfig().model_dump()
+    metrics = json.loads(next((tmp_path / "runs").rglob("metrics.json")).read_text())
+    if command == "train":
+        saved = torch.load(
+            next((tmp_path / "runs").rglob("latest.ckpt")), weights_only=True
+        )
+        assert saved["epoch"] == TrainingConfig().epochs - 1
+        assert "best_accuracy" in metrics
+    else:
+        assert "accuracy" in metrics
+
+
+def test_evaluation_snapshot_accepts_absent_training_settings(tmp_path):
+    from deepfake_detection.settings import DataConfig, DetectorSettings
+    from orchestration.runtime import RunContext
+
+    settings = DetectorSettings(
+        architecture="timm:resnet18", output_dir=tmp_path / "runs"
+    )
+    context = RunContext.create(
+        settings, DataConfig(root="unused"), torch.device("cpu"), None
+    )
+    snapshot = json.loads((context.run_dir / "config_snapshot.json").read_text())
+    assert snapshot["training"] is None
