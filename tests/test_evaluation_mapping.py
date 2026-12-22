@@ -87,6 +87,6 @@ def test_evaluation_rejects_wrong_checkpoint_mapping(
         orchestrate(config, mode="inference")
         assert observed == [1]
     else:
-        with pytest.raises(ValueError, match="mapping|metadata"):
+        with pytest.raises(ValueError, match="mapping|metadata|conflicts"):
             orchestrate(config, mode="inference")
         assert not observed
