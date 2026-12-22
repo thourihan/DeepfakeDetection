@@ -3,13 +3,9 @@
 from __future__ import annotations
 
 import pickle
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT))
 torch = pytest.importorskip("torch")
 
 
@@ -92,3 +88,6 @@ def test_import_model_kind_is_inherited_unless_explicitly_overridden(model):
     )
     assert resolved.model.kind == model.get("kind", "import")
     assert build_model(resolved.model, 2).get_classifier().out_features == 2
+
+
+pytestmark = pytest.mark.integration

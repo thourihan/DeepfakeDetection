@@ -32,7 +32,7 @@ jobs:
       - name: Install pytest only
         run: pip install pytest
       - name: Run smoke tests
-        run: pytest -q -k "smoke" || pytest -q
+        run: python -m pytest -q tests/test_repo_smoke.py
 
   inference:
     name: CPU inference and checkpoint regression tests
@@ -50,6 +50,6 @@ jobs:
       - name: Install CPU PyTorch
         run: pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Install model, UI, and test dependencies
-        run: pip install -r requirements-ui.txt pytest
+        run: pip install -e ".[ui,test]"
       - name: Run checkpoint guards and training/inference round trip
-        run: python -m pytest -q tests/test_checkpoint_loading.py tests/test_orchestrator_integration.py tests/test_review_regressions.py tests/test_final_review.py tests/test_inference_service.py tests/test_downloads.py
+        run: python -m pytest -q -m "unit or integration"

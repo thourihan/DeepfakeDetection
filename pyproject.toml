@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "deepfake-detection"
+version = "0.4.0.dev0"
+description = "Image inference and Grad-CAM with lightweight deepfake detectors"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = [
+  "torch==2.9.0",
+  "torchvision==0.24.0",
+  "timm==1.0.20",
+  "efficientnet_pytorch==0.7.1",
+  "fastervit==1.0.0",
+  "numpy==2.2.6",
+  "pillow==11.3.0",
+  "pydantic==2.11.10",
+  "PyYAML==6.0.3",
+  "rich==14.2.0",
+  "huggingface-hub==0.35.3",
+  "grad-cam @ git+https://github.com/jacobgil/pytorch-grad-cam.git@781dbc0d16ffa95b6d18b96b7b829840a82d93d1",
+  "opencv-python==4.12.0.88",
+  "scikit-learn==1.7.2",
+  "matplotlib==3.10.7",
+]
+
+[project.optional-dependencies]
+ui = ["gradio==5.49.1", "fastapi==0.119.0", "httpx==0.28.1"]
+test = ["pytest>=8,<10", "ruff==0.14.1"]
+
+[tool.setuptools]
+py-modules = ["inference", "web_ui", "train", "download_weights"]
+
+[tool.setuptools.packages.find]
+include = ["deepfake_detection*", "orchestration*", "trainers*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+  "unit: fast deterministic checks",
+  "integration: local component or training round-trip checks",
+  "artifact: requires explicitly selected released weight files",
+  "gpu: explicitly selected CUDA checks",
+  "accuracy: explicitly selected dataset training experiments",
+  "network: explicitly selected external network access",
+]
