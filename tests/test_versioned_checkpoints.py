@@ -53,3 +53,40 @@ def test_invalid_metadata_rejected_before_loading(metadata, change):
     )
     with pytest.raises((ValueError, ValidationError)):
         read_payload(copy.deepcopy(payload), expected=expected)
+
+
+@pytest.mark.parametrize(
+    "stored", ["efficientformerv2_s1", "timm:efficientformerv2_s1"]
+)
+@pytest.mark.parametrize(
+    "configured", ["efficientformerv2_s1", "timm:efficientformerv2_s1"]
+)
+def test_architecture_aliases_are_compatible(tmp_path, metadata, stored, configured):
+    source = torch.nn.Linear(3, 2)
+    target = torch.nn.Linear(3, 2)
+    payload = envelope(source, metadata)
+    # Also accept an older versioned file whose stored identity used an alias.
+    payload["metadata"]["architecture"] = stored
+    path = tmp_path / "alias.ckpt"
+    torch.save(payload, path)
+    load_inference_weights(target, path, expected={"architecture": configured})
+    _, _, resolved = read_payload(payload)
+    assert resolved.architecture == "efficientformerv2_s1"
+    for key, value in source.state_dict().items():
+        torch.testing.assert_close(target.state_dict()[key], value, rtol=0, atol=0)
+
+
+def test_all_supported_build_forms_use_canonical_identity():
+    from deepfake_detection.catalog import identity_for_model
+    from orchestration.model_factory import ModelBuildConfig
+
+    forms = [
+        ModelBuildConfig(kind="timm", id="efficientformerv2_s1"),
+        ModelBuildConfig(kind="catalog", id="timm:efficientformerv2_s1"),
+        ModelBuildConfig(
+            kind="import",
+            builder="orchestration.model_registry:build_timm",
+            kwargs={"model_name": "efficientformerv2_s1"},
+        ),
+    ]
+    assert {identity_for_model(form) for form in forms} == {"efficientformerv2_s1"}
