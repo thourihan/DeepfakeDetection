@@ -9,32 +9,32 @@ from .transforms import TransformSplitConfig
 
 
 class DataConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     root: str = Field(..., description="Root directory for the dataset.")
     train_split: str = "train"
     val_split: str = "val"
     test_split: str = "test"
-    num_classes: int = 2
-    img_size: int = 224
+    num_classes: int = Field(2, ge=2)
+    img_size: int = Field(224, gt=0)
     class_labels: dict[str, str] | None = None
 
 
 class TrainingConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    epochs: int = 10
-    batch_size: int = 64
-    num_workers: int = 4
-    lr: float = 1e-3
-    weight_decay: float = 1e-4
-    img_size: int | None = None
+    epochs: int = Field(10, gt=0)
+    batch_size: int = Field(64, gt=0)
+    num_workers: int = Field(4, ge=0)
+    lr: float = Field(1e-3, ge=0)
+    weight_decay: float = Field(1e-4, ge=0)
+    img_size: int | None = Field(None, gt=0)
     resume: str | bool | None = None
-    accum_steps: int | None = None
-    early_stop_patience: int | None = None
+    accum_steps: int | None = Field(None, gt=0)
+    early_stop_patience: int | None = Field(None, gt=0)
     # Head-only warmup: freeze all params except the classifier head, train for
     # this many epochs at lr, then unfreeze and continue.  Set to 0 to skip.
-    warmup_epochs: int = 0
+    warmup_epochs: int = Field(0, ge=0)
 
 
 class InferenceConfig(BaseModel):
@@ -42,9 +42,9 @@ class InferenceConfig(BaseModel):
 
     weights: str | None = None
     split: str | None = None
-    batch_size: int | None = None
-    num_workers: int | None = None
-    img_size: int | None = None
+    batch_size: int | None = Field(None, gt=0)
+    num_workers: int | None = Field(None, ge=0)
+    img_size: int | None = Field(None, gt=0)
 
 
 class DefaultsConfig(BaseModel):
@@ -71,6 +71,8 @@ class ModelConfig(BaseModel):
     transforms: TransformSplitConfig | None = None
     training: TrainingConfig | None = None
     inference: InferenceConfig | None = None
+    class_labels: dict[str, str] | None = None
+    num_classes: int | None = Field(None, ge=2)
     display_name: str | None = None
     label: str | None = None
 
@@ -83,7 +85,7 @@ class ModelConfig(BaseModel):
 
 
 class OrchestratorConfig(BaseModel):
-    model_config = ConfigDict(extra="ignore")
+    model_config = ConfigDict(extra="forbid")
 
     seed: int | None = None
     device: str | None = None
@@ -94,7 +96,9 @@ class OrchestratorConfig(BaseModel):
 
     @field_validator("models")
     @classmethod
-    def _ensure_models_not_empty(cls, value: dict[str, ModelConfig]) -> dict[str, ModelConfig]:
+    def _ensure_models_not_empty(
+        cls, value: dict[str, ModelConfig]
+    ) -> dict[str, ModelConfig]:
         if not value:
             msg = "config.models cannot be empty"
             raise ValueError(msg)

@@ -11,7 +11,9 @@ import timm
 from torch import nn
 
 
-def build_fastervit(*, num_classes: int, model_name: str = "faster_vit_2_224", pretrained: bool = False) -> nn.Module:
+def build_fastervit(
+    *, num_classes: int, model_name: str = "faster_vit_2_224", pretrained: bool = False
+) -> nn.Module:
     """Build a FasterViT model with a resized classification head.
 
     Used as an import-style builder in YAML configs:
@@ -45,13 +47,17 @@ def build_released_efficientnet(*, num_classes: int) -> nn.Module:
     return model
 
 
-def build_timm(*, num_classes: int, model_name: str, pretrained: bool = False, **kwargs: object) -> nn.Module:
+def build_timm(
+    *, num_classes: int, model_name: str, pretrained: bool = False, **kwargs: object
+) -> nn.Module:
     """Generic timm builder for models that need keyword arguments timm supports directly.
 
     Useful when a model requires extra ``timm.create_model`` kwargs (e.g.
     ``img_size``) that cannot be expressed via the ``kind: timm`` path.
     """
-    return timm.create_model(model_name, pretrained=pretrained, num_classes=num_classes, **kwargs)
+    return timm.create_model(
+        model_name, pretrained=pretrained, num_classes=num_classes, **kwargs
+    )
 
 
 __all__ = ["build_fastervit", "build_released_efficientnet", "build_timm"]

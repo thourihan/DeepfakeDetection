@@ -5,43 +5,11 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
-from dataclasses import dataclass
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, urlopen
 
-RELEASE_URL = "https://github.com/thourihan/DeepfakeDetection/releases/download/v0.3.0/"
-
-
-@dataclass(frozen=True)
-class ReleaseArtifact:
-    filename: str
-    size: int
-    sha256: str
-
-    @property
-    def url(self) -> str:
-        return RELEASE_URL + self.filename
-
-
-# Sizes and SHA-256 digests published by GitHub's v0.3.0 release asset API.
-ARTIFACTS = {
-    "efficientformerv2_s1": ReleaseArtifact(
-        "efficientformerv2_s1_v0.3.0.pth",
-        23494523,
-        "cc779dad1b4e797e40c0dd4f5fb2be91dd7e9cd69da0bf15fa961413fbb1db89",
-    ),
-    "efficientnet_b3": ReleaseArtifact(
-        "efficientnet_b3_v0.3.0.pth",
-        43344895,
-        "80b52c4cc473c1024ba524ecc9adb564512e9fb29ae50d1057e58f49fbdc7309",
-    ),
-    "faster_vit_2_224": ReleaseArtifact(
-        "faster_vit_2_224_v0.3.0.pth",
-        304261791,
-        "331333cc2208efb9cb3ecfd8db2263ab6c0b0ac8c75555acb1a259f1135c9d71",
-    ),
-}
+from deepfake_detection.catalog import ReleaseArtifact
 
 
 def validate_release_labels(labels) -> None:
@@ -63,37 +31,28 @@ def validate_release_labels(labels) -> None:
 
 def artifact_for_model(model, num_classes: int, image_size: int) -> ReleaseArtifact:
     """Only map the known released topologies; never guess from an alias/name."""
+    from deepfake_detection.catalog import architecture, identity_for_model
+
+    spec = architecture(identity_for_model(model))
     kwargs = model.kwargs or {}
-    kind = model.kind or "timm"
-    key = None
-    if num_classes == 2 and image_size == 224:
-        if (
-            kind == "timm"
-            and model.id == "efficientformerv2_s1"
-            and set(kwargs) <= {"img_size"}
-            and kwargs.get("img_size", 224) == 224
-        ):
-            key = "efficientformerv2_s1"
-        elif (
-            kind == "import"
-            and model.builder
-            == "orchestration.model_registry:build_released_efficientnet"
-            and not kwargs
-        ):
-            key = "efficientnet_b3"
-        elif (
-            kind == "import"
-            and model.builder == "orchestration.model_registry:build_fastervit"
-            and kwargs.get("model_name", "faster_vit_2_224") == "faster_vit_2_224"
-            and set(kwargs) <= {"model_name", "pretrained"}
-        ):
-            key = "faster_vit_2_224"
-    if key is None:
+    permitted = (
+        {"img_size"}
+        if spec.backend == "timm"
+        else {"pretrained", "model_name"}
+        if spec.backend == "fastervit"
+        else set()
+    )
+    if (
+        num_classes != 2
+        or image_size != spec.input_size
+        or spec.release is None
+        or not set(kwargs) <= permitted
+        or kwargs.get("img_size", image_size) != image_size
+    ):
         raise ValueError(
-            "No compatible v0.3.0 release weights for this configuration. "
-            "Provide your trained checkpoint through inference.weights."
+            "No compatible v0.3.0 release weights for this configuration. Provide your trained checkpoint through inference.weights."
         )
-    return ARTIFACTS[key]
+    return spec.release
 
 
 def verify_artifact(path: Path, artifact: ReleaseArtifact) -> None:
@@ -183,7 +142,7 @@ def download_config_weights(
         if missing_only and path.is_file():
             plan.append((path, None))
             continue
-        validate_release_labels(cfg.data.class_labels)
+        validate_release_labels(cfg.models[name].class_labels or cfg.data.class_labels)
         artifact = artifact_for_model(
             resolved.model,
             resolved.num_classes,

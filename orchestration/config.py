@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 import yaml
 
 from .config_schema import (
+    DataConfig,
     DefaultsConfig,
     InferenceConfig,
     ModelConfig,
@@ -18,9 +19,6 @@ from .config_schema import (
 )
 from .model_factory import ModelBuildConfig, fingerprint
 from .transforms import TransformSplitConfig
-
-if TYPE_CHECKING:
-    from .engine import EngineConfig
 
 
 @dataclass
@@ -37,18 +35,8 @@ class ResolvedModelConfig:
     def model_fingerprint(self) -> dict[str, Any]:
         return fingerprint(self.model, self.num_classes)
 
-    def to_engine_config(self) -> EngineConfig:
-        from .engine import EngineConfig
-
-        return EngineConfig(
-            name=self.name,
-            model=self.model,
-            training=self.training,
-            inference=self.inference,
-            transforms=self.transforms,
-            num_classes=self.num_classes,
-            model_fingerprint=self.model_fingerprint,
-        )
+    def to_engine_config(self) -> ResolvedModelConfig:
+        return self
 
 
 # ---------------------------------------------------------------------------
@@ -59,6 +47,10 @@ class ResolvedModelConfig:
 def load_config(path: Path) -> OrchestratorConfig:
     with path.open("r", encoding="utf-8") as handle:
         raw = yaml.safe_load(handle)
+    if isinstance(raw, dict) and raw.get("mode") == "predict":
+        from deepfake_detection.settings import PredictSettings
+
+        return PredictSettings.model_validate(raw).legacy_input()
     return OrchestratorConfig(**raw)
 
 
@@ -68,7 +60,11 @@ def load_config(path: Path) -> OrchestratorConfig:
 
 
 def merge_model_config(
-    name: str, *, cfg: ModelConfig, defaults: DefaultsConfig | None, data_cfg: Any
+    name: str,
+    *,
+    cfg: ModelConfig,
+    defaults: DefaultsConfig | None,
+    data_cfg: DataConfig,
 ) -> ResolvedModelConfig:
     def _clean(config_obj: Any) -> dict[str, Any]:
         if hasattr(config_obj, "model_dump"):
@@ -127,7 +123,7 @@ def merge_model_config(
         inference=inference_cfg,
         transforms=transforms,
         output_dir=output_dir,
-        num_classes=data_cfg.num_classes,
+        num_classes=cfg.num_classes or data_cfg.num_classes,
     )
 
 

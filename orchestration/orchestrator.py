@@ -25,7 +25,9 @@ console = Console()
 # ---------------------------------------------------------------------------
 
 
-def create_run_context(model_cfg: ResolvedModelConfig, device: torch.device, seed: int | None) -> RunContext:
+def create_run_context(
+    model_cfg: ResolvedModelConfig, device: torch.device, seed: int | None
+) -> RunContext:
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = (model_cfg.output_dir / timestamp).expanduser().resolve()
     checkpoints_dir = run_dir / "checkpoints"
@@ -71,16 +73,24 @@ def orchestrate(config_path: Path, *, mode: str) -> None:
     device = torch.device(device_str)
 
     for name in cfg.selection:
-        resolved = merge_model_config(name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data)
+        resolved = merge_model_config(
+            name, cfg=cfg.models[name], defaults=cfg.defaults, data_cfg=cfg.data
+        )
         run_context = create_run_context(resolved, device, cfg.seed)
         engine_cfg = resolved.to_engine_config()
 
         if mode == "training":
             console.rule(f"[bold]Training {name}")
-            metrics = train_model(run_context=run_context, data_cfg=cfg.data, model_cfg=engine_cfg)
+            metrics = train_model(
+                run_context=run_context, data_cfg=cfg.data, model_cfg=engine_cfg
+            )
         elif mode == "inference":
             console.rule(f"[bold]Inference {name}")
-            weights = Path(engine_cfg.inference.weights).expanduser() if engine_cfg.inference.weights else None
+            weights = (
+                Path(engine_cfg.inference.weights).expanduser()
+                if engine_cfg.inference.weights
+                else None
+            )
             metrics = run_inference(
                 run_context=run_context,
                 data_cfg=cfg.data,
@@ -104,7 +114,9 @@ def run_cli() -> None:
 
     config_path = args.config
     if config_path is None:
-        default = Path("config/train.yaml" if args.mode == "training" else "config/inference.yaml")
+        default = Path(
+            "config/train.yaml" if args.mode == "training" else "config/inference.yaml"
+        )
         config_path = default
 
     orchestrate(config_path.resolve(), mode=args.mode)
