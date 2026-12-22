@@ -24,7 +24,7 @@ class DetectorMetadata(BaseModel):
 
     @model_validator(mode="after")
     def consistent(self):
-        architecture(self.architecture)
+        self.architecture = architecture(self.architecture).id
         mapping = self.class_to_idx
         if (
             len(mapping) != self.num_classes
@@ -62,6 +62,8 @@ def read_payload(payload, *, expected: dict | None = None):
             if expected:
                 actual = metadata.model_dump()
                 for key, value in expected.items():
+                    if key == "architecture":
+                        value = architecture(value).id
                     if key not in actual or actual[key] != value:
                         raise ValueError(
                             f"Checkpoint metadata mismatch for {key}: expected {value!r}, stored {actual.get(key)!r}"
