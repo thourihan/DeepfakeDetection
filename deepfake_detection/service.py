@@ -88,17 +88,15 @@ class _LoadedModel:
     labels: dict[int, str]
 
 
-
 def _cam_target(model: nn.Module) -> nn.Module:
-    head = getattr(model, "_conv_head", None)
-    if isinstance(head, nn.Module):
-        return head
-    layers = [m for m in model.modules() if isinstance(m, nn.Conv2d)]
-    if not layers:
+    from .catalog import architecture
+
+    spec = architecture(getattr(model, "_deepfake_architecture", ""))
+    if spec.cam_target is None:
         raise ValueError(
-            "Grad-CAM requires a convolutional target layer; use gradcam=False for this model"
+            f"{spec.id} has no registered Grad-CAM target; use gradcam=False"
         )
-    return layers[-1]
+    return model.get_submodule(spec.cam_target)
 
 
 def _rgb(tensor: torch.Tensor, normalize: bool) -> np.ndarray:
@@ -125,6 +123,10 @@ class InferenceService:
         device: str | None = None,
         download_missing: bool = False,
     ):
+        from .settings import PredictSettings
+
+        if isinstance(config, PredictSettings):
+            config = config.legacy_input()
         names = select_models(
             config.selection if models is None else models, tuple(config.models)
         )
@@ -154,7 +156,10 @@ class InferenceService:
                     require_weights_path(None)
                 path = Path(settings.inference.weights).expanduser()
                 if not path.is_file():
-                    validate_release_labels(config.data.class_labels)
+                    validate_release_labels(
+                        config.models[settings.name].class_labels
+                        or config.data.class_labels
+                    )
                     artifact = artifact_for_model(
                         settings.model,
                         settings.num_classes,
@@ -188,7 +193,9 @@ class InferenceService:
             model = build_model(model_config, settings.num_classes, image_size=size)
             metadata = load_inference_weights(model, paths[name])
             labels = _class_labels(
-                metadata, config.data.class_labels, settings.num_classes
+                metadata,
+                config.models[name].class_labels or config.data.class_labels,
+                settings.num_classes,
             )
             model.to(self.device).eval()
             entry = config.models[name]

@@ -14,7 +14,9 @@ import torch
 def require_weights_path(path: Path | None) -> Path:
     """Require an explicit, existing checkpoint before starting inference."""
     if path is None:
-        raise ValueError("Inference requires trained weights. Set inference.weights to a checkpoint file.")
+        raise ValueError(
+            "Inference requires trained weights. Set inference.weights to a checkpoint file."
+        )
     path = Path(path).expanduser()
     if not path.is_file():
         raise FileNotFoundError(
@@ -25,7 +27,9 @@ def require_weights_path(path: Path | None) -> Path:
     return path
 
 
-def load_inference_weights(model: torch.nn.Module, path: Path | None) -> dict[str, int] | None:
+def load_inference_weights(
+    model: torch.nn.Module, path: Path | None
+) -> dict[str, int] | None:
     """Load exact model parameters and return optional training class_to_idx metadata."""
     path = require_weights_path(path)
     state = torch.load(path, map_location="cpu", weights_only=True)
@@ -38,7 +42,9 @@ def load_inference_weights(model: torch.nn.Module, path: Path | None) -> dict[st
         elif "state_dict" in state:
             state = state["state_dict"]
     if not isinstance(state, Mapping) or not state:
-        raise ValueError(f"Checkpoint '{path}' does not contain a nonempty model state dict.")
+        raise ValueError(
+            f"Checkpoint '{path}' does not contain a nonempty model state dict."
+        )
     try:
         model.load_state_dict(state, strict=True)
     except RuntimeError as exc:
@@ -149,7 +155,11 @@ class CheckpointManager:
         prefer_best: bool = False,
         strict: bool = True,
     ) -> dict[str, Any] | None:
-        path = self.best_path if prefer_best and self.best_path.exists() else self.latest_path
+        path = (
+            self.best_path
+            if prefer_best and self.best_path.exists()
+            else self.latest_path
+        )
         if not path.exists():
             return None
         state = torch.load(path, map_location="cpu")
@@ -217,4 +227,11 @@ def require_num_classes(
     )
 
 
-__all__ = ["RunContext", "CheckpointManager", "apply_seed", "require_num_classes", "require_weights_path", "load_inference_weights"]
+__all__ = [
+    "RunContext",
+    "CheckpointManager",
+    "apply_seed",
+    "require_num_classes",
+    "require_weights_path",
+    "load_inference_weights",
+]

@@ -18,7 +18,6 @@ Key design decisions
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -28,7 +27,8 @@ from torch import nn, optim
 from torch.utils.data import DataLoader
 from torchvision import datasets
 
-from .model_factory import ModelBuildConfig, build_model, resolve_image_size
+from .config import ResolvedModelConfig as EngineConfig
+from .model_factory import build_model, resolve_image_size
 from .runtime import (
     CheckpointManager,
     RunContext,
@@ -45,19 +45,6 @@ console = Console()
 # ---------------------------------------------------------------------------
 # Configuration container passed from orchestrator → engine
 # ---------------------------------------------------------------------------
-
-
-@dataclass
-class EngineConfig:
-    """Fully-resolved, per-model configuration handed to the engine."""
-
-    name: str
-    model: ModelBuildConfig
-    training: Any          # TrainingConfig — typed import would be circular
-    inference: Any         # InferenceConfig
-    transforms: TransformSplitConfig
-    num_classes: int
-    model_fingerprint: dict[str, Any]
 
 
 # ---------------------------------------------------------------------------
@@ -111,11 +98,13 @@ def build_dataloaders(
 
 def _find_head(model: nn.Module) -> nn.Module | None:
     """Return the classifier head if it can be located by common attribute names."""
-    for attr in ("head", "classifier", "fc", "last_linear"):
-        layer = getattr(model, attr, None)
-        if isinstance(layer, nn.Module):
-            return layer
-    return None
+    from deepfake_detection.catalog import architecture
+
+    identity = getattr(model, "_deepfake_architecture", None)
+    if identity is None:
+        return None
+    spec = architecture(identity)
+    return model.get_submodule(spec.head) if spec.head else None
 
 
 # ---------------------------------------------------------------------------
@@ -135,7 +124,9 @@ def train_model(
     device = run_context.device
     use_cuda = device.type == "cuda"
     training_cfg = model_cfg.training
-    image_size = resolve_image_size(model_cfg.model, training_cfg, model_cfg.inference, data_cfg, train=True)
+    image_size = resolve_image_size(
+        model_cfg.model, training_cfg, model_cfg.inference, data_cfg, train=True
+    )
     early_stop_patience: int | None = getattr(training_cfg, "early_stop_patience", None)
     warmup_epochs: int = getattr(training_cfg, "warmup_epochs", 0)
 
@@ -179,15 +170,20 @@ def train_model(
                 p.requires_grad = True
 
             warm_opt = optim.AdamW(
-                head.parameters(), lr=training_cfg.lr, weight_decay=training_cfg.weight_decay
+                head.parameters(),
+                lr=training_cfg.lr,
+                weight_decay=training_cfg.weight_decay,
             )
             warm_scaler = torch.amp.GradScaler(enabled=use_cuda)
 
             for wu_epoch in range(warmup_epochs):
                 _run_epoch(
-                    model, loader=train_loader,
-                    optimizer=warm_opt, scaler=warm_scaler,
-                    device=device, accum_steps=1,
+                    model,
+                    loader=train_loader,
+                    optimizer=warm_opt,
+                    scaler=warm_scaler,
+                    device=device,
+                    accum_steps=1,
                 )
                 val_metrics = _evaluate(model, loader=val_loader, device=device)
                 console.print(
@@ -203,12 +199,18 @@ def train_model(
     optimizer = optim.AdamW(
         model.parameters(), lr=training_cfg.lr, weight_decay=training_cfg.weight_decay
     )
-    scheduler = optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=max(1, training_cfg.epochs))
+    scheduler = optim.lr_scheduler.CosineAnnealingLR(
+        optimizer, T_max=max(1, training_cfg.epochs)
+    )
     scaler = torch.amp.GradScaler(enabled=use_cuda)
 
-    resume_flag = str(training_cfg.resume).lower() if training_cfg.resume is not None else ""
+    resume_flag = (
+        str(training_cfg.resume).lower() if training_cfg.resume is not None else ""
+    )
     if resume_flag in {"1", "true", "auto", "yes"}:
-        loaded = ckpt.load(model=model, optimizer=optimizer, scheduler=scheduler, strict=True)
+        loaded = ckpt.load(
+            model=model, optimizer=optimizer, scheduler=scheduler, strict=True
+        )
         if loaded:
             start_epoch = int(loaded.get("epoch", 0)) + 1
             best_metric = float(loaded.get("best_metric", best_metric))
@@ -218,9 +220,12 @@ def train_model(
     epochs_no_improve = 0
     for epoch in range(start_epoch, training_cfg.epochs):
         train_loss = _run_epoch(
-            model, loader=train_loader,
-            optimizer=optimizer, scaler=scaler,
-            device=device, accum_steps=training_cfg.accum_steps or 1,
+            model,
+            loader=train_loader,
+            optimizer=optimizer,
+            scaler=scaler,
+            device=device,
+            accum_steps=training_cfg.accum_steps or 1,
         )
         val_metrics = _evaluate(model, loader=val_loader, device=device)
         scheduler.step()
@@ -240,8 +245,11 @@ def train_model(
             scheduler=scheduler,
             best_metric=best_metric,
             best_epoch=best_epoch,
-            extra={"val_loss": val_metrics["loss"], "train_loss": train_loss,
-                   "class_to_idx": train_loader.dataset.class_to_idx},
+            extra={
+                "val_loss": val_metrics["loss"],
+                "train_loss": train_loss,
+                "class_to_idx": train_loader.dataset.class_to_idx,
+            },
             is_best=is_best,
         )
 
@@ -249,7 +257,11 @@ def train_model(
             f"[bold]{model_cfg.name}[/] epoch {epoch + 1}/{training_cfg.epochs} "
             f"train_loss={train_loss:.4f} val_loss={val_metrics['loss']:.4f} "
             f"val_acc={val_metrics['accuracy']:.4f}"
-            + (f" [yellow](no improvement for {epochs_no_improve})[/]" if epochs_no_improve else "")
+            + (
+                f" [yellow](no improvement for {epochs_no_improve})[/]"
+                if epochs_no_improve
+                else ""
+            )
         )
 
         if early_stop_patience is not None and epochs_no_improve >= early_stop_patience:
@@ -318,7 +330,9 @@ def _run_epoch(
     return running_loss / examples_seen
 
 
-def _step_accumulated(optimizer: optim.Optimizer, scaler: torch.amp.GradScaler, examples: int) -> None:
+def _step_accumulated(
+    optimizer: optim.Optimizer, scaler: torch.amp.GradScaler, examples: int
+) -> None:
     """Normalize summed gradients after AMP unscaling and apply one update."""
     scaler.unscale_(optimizer)
     for group in optimizer.param_groups:
@@ -330,7 +344,9 @@ def _step_accumulated(optimizer: optim.Optimizer, scaler: torch.amp.GradScaler, 
     optimizer.zero_grad(set_to_none=True)
 
 
-def _evaluate(model: nn.Module, *, loader: DataLoader, device: torch.device) -> dict[str, float]:
+def _evaluate(
+    model: nn.Module, *, loader: DataLoader, device: torch.device
+) -> dict[str, float]:
     model.eval()
     criterion = nn.CrossEntropyLoss()
     total_loss = 0.0
@@ -363,7 +379,9 @@ def run_inference(
 ) -> dict[str, Any]:
     weights_path = require_weights_path(weights_path)
     device = run_context.device
-    image_size = resolve_image_size(model_cfg.model, model_cfg.training, model_cfg.inference, data_cfg)
+    image_size = resolve_image_size(
+        model_cfg.model, model_cfg.training, model_cfg.inference, data_cfg
+    )
     eval_tf = build_transforms(image_size, model_cfg.transforms.eval, train=False)
 
     split = model_cfg.inference.split or data_cfg.test_split
@@ -372,7 +390,11 @@ def run_inference(
     if len(dataset) == 0:
         raise FileNotFoundError(f"No images found under {dataset.root}")
 
-    num_workers = model_cfg.inference.num_workers if model_cfg.inference.num_workers is not None else model_cfg.training.num_workers
+    num_workers = (
+        model_cfg.inference.num_workers
+        if model_cfg.inference.num_workers is not None
+        else model_cfg.training.num_workers
+    )
     loader = DataLoader(
         dataset,
         batch_size=model_cfg.inference.batch_size or model_cfg.training.batch_size,
@@ -382,12 +404,18 @@ def run_inference(
         persistent_workers=num_workers > 0,
     )
 
-    model = build_model(model_cfg.model, model_cfg.num_classes, image_size=image_size).to(device)
+    model = build_model(
+        model_cfg.model, model_cfg.num_classes, image_size=image_size
+    ).to(device)
     metadata = load_inference_weights(model, weights_path)
-    labels = resolve_class_labels(metadata, data_cfg.class_labels, model_cfg.num_classes)
+    labels = resolve_class_labels(
+        metadata, model_cfg.class_labels, model_cfg.num_classes
+    )
     expected_mapping = {label: index for index, label in labels.items()}
     if dataset.class_to_idx != expected_mapping:
-        raise ValueError("Evaluation class mapping disagrees with checkpoint/configured labels")
+        raise ValueError(
+            "Evaluation class mapping disagrees with checkpoint/configured labels"
+        )
 
     from .evaluation import evaluate_classifier
 
@@ -398,8 +426,14 @@ def run_inference(
         require_num_classes(validation, model_cfg.num_classes, split=data_cfg.val_split)
         if validation.class_to_idx != dataset.class_to_idx:
             raise ValueError("Validation and evaluation class mappings differ")
-    val_loader = DataLoader(validation, batch_size=loader.batch_size, num_workers=num_workers) if validation else None
-    return evaluate_classifier(model, loader, val_loader, device, run_context, model_cfg.name, split)
+    val_loader = (
+        DataLoader(validation, batch_size=loader.batch_size, num_workers=num_workers)
+        if validation
+        else None
+    )
+    return evaluate_classifier(
+        model, loader, val_loader, device, run_context, model_cfg.name, split
+    )
 
 
 __all__ = ["EngineConfig", "build_dataloaders", "train_model", "run_inference"]
