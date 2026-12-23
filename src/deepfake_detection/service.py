@@ -52,14 +52,14 @@ class InferenceService:
     @classmethod
     def from_config(
         cls,
-        path: str | Path = "config/predict.yaml",
+        path: str | Path | None = None,
         *,
         models: Sequence[str] | None = None,
         device: str | None = None,
         download_missing: bool = False,
     ) -> InferenceService:
         return cls(
-            load_config(Path(path)),
+            load_config(path),
             models=models,
             device=device,
             download_missing=download_missing,

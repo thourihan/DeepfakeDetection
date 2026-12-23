@@ -185,7 +185,10 @@ def test_image_cli_uses_service_without_dataset(configured_service, tmp_path):
     run = subprocess.run(
         [
             sys.executable,
-            str(ROOT / "inference.py"),
+            "-I",
+            "-m",
+            "deepfake_detection",
+            "predict",
             "--config",
             str(configured_service[0]),
             "--image",

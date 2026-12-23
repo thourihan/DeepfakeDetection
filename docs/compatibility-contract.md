@@ -1,7 +1,7 @@
 # Compatibility contract for the inference-first cleanup
 
-This is the implementation contract for issue #56. It describes behavior to retain
-through the staged cleanup, rather than freezing every current internal module.
+This records the supported behavior after the inference-first cleanup. Internal
+module organization may change while these guarantees remain covered.
 
 ## Supported public surface
 
@@ -44,10 +44,11 @@ weight-preparation command can verify existing official release artifacts.
 
 ## CLI and UI migration
 
-Keep documented `inference.py`, `train.py`, `download_weights.py`, and `web_ui.py`
-entrypoints available through thin delegation wrappers during the cleanup. Explicit
-installed commands may replace ambiguous dispatch, with documented migration.
-Image CLI stdout remains JSON-per-image; diagnostics belong on stderr.
+The supported launcher is `deepfake-detection` (or the same parser via
+`python -m deepfake_detection`), with predict/evaluate/train/weights/ui subcommands.
+Historical root scripts and the separate UI command are intentionally retired;
+[cli.md](cli.md#migrating-old-commands) records replacements. Image CLI stdout
+remains JSON-per-image; diagnostics belong on stderr.
 
 The Gradio UI remains functional and calls the service. New UI/HTTP work is deferred
 until core cleanup finishes. UI adapters own presentation/export only.
@@ -108,16 +109,7 @@ Do not leave a second implementation active to retain an undocumented internal A
 public service. Existing checkpoint, download, real-artifact, concurrency, CLI/UI,
 training/evaluation and import-boundary tests remain part of the protection set.
 
-Legacy cleanup: the unused orchestration.train_env module, internal trainers.imagefolder_classifier shim, orphan test.patch and unused transform helper are retired. Use the public InferenceService or the documented training/evaluation scripts.
-
-The deletion-focused follow-up (#80) retires the internal factory, builder registry,
-engine facade and generic orchestrator. Legacy config inputs still normalize at
-the boundary; modern prediction uses resolved settings directly. The service,
-results and documented root-script entrypoints remain supported. Optional model
-backends and training output dependencies use `models`/`train` extras; the full
-requirements profile retains every existing capability.
-
-The `src/` migration consolidates implementation under `deepfake_detection`.
-The documented service, commands, checkpoint formats and root-script invocation
-remain stable. Historical YAML builder identifiers still resolve, but internal
-`orchestration.*` Python imports move to their corresponding package modules.
+The source lives under `src/deepfake_detection/`. Old YAML builder identifiers
+remain readable; retired Python import aliases and entrypoint spellings are
+covered by migration documentation rather than duplicate implementations.
+The public service/results and checkpoint formats remain supported.

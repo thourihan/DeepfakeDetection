@@ -1,2 +1,0 @@
-# Dependency source of truth: pyproject.toml. Select CPU/CUDA PyTorch first.
-.

@@ -170,11 +170,20 @@ class DatasetSettings(PredictSettings):
         return self
 
 
-def load_config(path: str | Path) -> PredictSettings | DatasetSettings:
+def load_config(path: str | Path | None = None) -> PredictSettings | DatasetSettings:
     import yaml
 
-    with Path(path).open(encoding="utf-8") as handle:
-        raw = yaml.safe_load(handle)
+    if path is None:
+        from importlib.resources import files
+
+        raw = yaml.safe_load(
+            files("deepfake_detection")
+            .joinpath("predict.yaml")
+            .read_text(encoding="utf-8")
+        )
+    else:
+        with Path(path).open(encoding="utf-8") as handle:
+            raw = yaml.safe_load(handle)
     if isinstance(raw, dict) and raw.get("mode") == "predict":
         return PredictSettings.model_validate(raw)
     from .config_schema import OrchestratorConfig

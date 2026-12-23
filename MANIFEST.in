@@ -1,7 +1,5 @@
-include CONTRIBUTING.md
-include requirements*.txt ruff.toml
-include inference.py train.py download_weights.py web_ui.py
+include CONTRIBUTING.md requirements.txt
 include .github/workflows/ci.yml
 recursive-include config *.yaml
-recursive-include docs *.md *.jpg *.png *.webp
+recursive-include docs *.md *.pdf *.jpg *.png *.webp
 recursive-include samples *.md *.json *.jpg

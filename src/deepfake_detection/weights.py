@@ -132,7 +132,7 @@ def download_artifact(path: str | Path, artifact: ReleaseArtifact) -> bool:
 
 
 def download_config_weights(
-    config_path: str | Path, *, models=None, missing_only: bool = False
+    config_path: str | Path | None = None, *, models=None, missing_only: bool = False
 ) -> list[tuple[Path, bool]]:
     """Download selected releases without constructing models.
 

@@ -22,8 +22,8 @@ are separate from the repository's MIT code license.
 From the repository root, after installing dependencies:
 
 ```bash
-python inference.py --image samples/real/neil_armstrong.jpg --device cpu --download-weights
-python inference.py --image samples/real/neil_armstrong.jpg samples/fake/stylegan_man.jpg --device cpu
+deepfake-detection predict --image samples/real/neil_armstrong.jpg --device cpu --download-weights
+deepfake-detection predict --image samples/real/neil_armstrong.jpg samples/fake/stylegan_man.jpg --device cpu
 ```
 
 The first command downloads the default EfficientFormerV2-S1 checkpoint if it is

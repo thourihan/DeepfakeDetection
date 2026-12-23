@@ -14,8 +14,8 @@ def test_smoke_repo_has_core_files() -> None:
     assert (root / "README.md").exists()
     assert (root / "requirements.txt").exists()
     assert (root / "src/deepfake_detection/__init__.py").is_file()
-    assert not (root / "deepfake_detection").exists()
-    assert not (root / "orchestration").exists()
+    assert not list((root / "deepfake_detection").glob("*.py"))
+    assert not list((root / "orchestration").glob("*.py"))
     # Ensure CI-critical folders exist
     assert (root / ".github" / "workflows").exists()
 

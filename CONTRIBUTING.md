@@ -9,8 +9,9 @@ python -m pytest -q
 python -m ruff check .
 ```
 
-pyproject.toml is the dependency source of truth. The requirements files select
-the headless or UI project profile; they do not duplicate dependency versions.
+pyproject.toml is the dependency source of truth. The single requirements.txt selects
+the full runtime profile; optional profiles use pyproject extras. Versions are
+not duplicated.
 An installed CPU wheel satisfies the pinned PyTorch requirement and is not
 replaced with CUDA merely by installing the project.
 
@@ -49,6 +50,14 @@ python -m pytest -q -m 'unit or integration'
 
 CI uses the built wheel, including an import and command smoke test from outside
 the checkout. Configuration and image paths remain explicit user inputs; examples
-using relative paths should be run from the checkout root. Example configs, samples
-and root scripts are included in the source distribution, not the wheel. Existing
-root scripts remain available from a checkout after installation.
+using relative paths should be run from the checkout root. The wheel includes
+the runtime and its bundled prediction defaults. Dataset
+configuration examples, sample images, docs and paper are included in the source
+distribution, not the wheel. The only console command is deepfake-detection; use
+its ui subcommand for the optional browser interface.
+
+Run prediction/weights/UI without --config to exercise the packaged defaults from
+an unrelated directory. Dataset examples require explicit --config paths outside
+the checkout. CI must test the built wheel, including resource loading and lazy
+UI help, rather than relying on an editable source tree. Generated files belong
+under ignored build/dist/cache/output directories and must not be committed.
