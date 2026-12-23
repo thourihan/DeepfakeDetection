@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import sys
 from concurrent.futures import ThreadPoolExecutor
 from urllib.error import URLError
 
@@ -25,7 +24,8 @@ def artifact(payload):
 def test_download_verified_cache_and_concurrent_publication(tmp_path, monkeypatch):
     payload = b"known checkpoint bytes"
     monkeypatch.setattr(
-        "deepfake_detection.weights.urlopen", lambda *args, **kwargs: io.BytesIO(payload)
+        "deepfake_detection.weights.urlopen",
+        lambda *args, **kwargs: io.BytesIO(payload),
     )
     path = tmp_path / "weights/model.pth"
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -203,7 +203,7 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
 ):
     pytest.importorskip("torch")
     import deepfake_detection.weights as weights
-    import inference
+    from deepfake_detection.cli import main
 
     existing = tmp_path / "custom.pth"
     existing.write_bytes(b"user fine-tuned checkpoint")
@@ -245,10 +245,7 @@ def test_evaluation_downloads_preserve_existing_custom_checkpoints(
         return {"accuracy": 1.0}
 
     monkeypatch.setattr("deepfake_detection.evaluation.evaluate_model", evaluate)
-    monkeypatch.setattr(
-        sys, "argv", ["inference.py", "--config", str(config), "--download-weights"]
-    )
-    inference.main()
+    main(["evaluate", "--config", str(config), "--download-weights"])
     assert network == [1] and evaluations == [1, 1]
     # The explicit download command still rejects non-release existing bytes.
     with pytest.raises(ValueError, match="mismatch"):

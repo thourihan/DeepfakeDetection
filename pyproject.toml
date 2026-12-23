@@ -26,7 +26,6 @@ dependencies = [
 
 [project.scripts]
 deepfake-detection = "deepfake_detection.cli:main"
-deepfake-detection-ui = "deepfake_detection.web_ui:main"
 
 [project.optional-dependencies]
 models = ["efficientnet_pytorch==0.7.1", "fastervit==1.0.0"]
@@ -50,3 +49,18 @@ markers = [
   "accuracy: explicitly selected dataset training experiments",
   "network: explicitly selected external network access",
 ]
+
+[tool.setuptools.package-data]
+deepfake_detection = ["predict.yaml"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "W"]
+ignore = ["E501"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "lf"

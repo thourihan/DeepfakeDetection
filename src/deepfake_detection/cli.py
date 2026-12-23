@@ -42,13 +42,20 @@ def main(argv: list[str] | None = None) -> None:
         "weights", help="Prepare and verify pinned release weights"
     )
     _selection(weights)
+    ui = commands.add_parser("ui", help="Launch the optional browser interface")
+    ui.add_argument("--config", type=Path)
+    ui.add_argument("--download-weights", action="store_true")
     args = parser.parse_args(argv)
-    if args.command == "predict":
+    if args.command == "ui":
+        from .web_ui import build_interface
+
+        build_interface(args.config, download_missing=args.download_weights).launch()
+    elif args.command == "predict":
         from . import InferenceService
         from .visualization import save_result
 
         service = InferenceService.from_config(
-            args.config or Path("config/predict.yaml"),
+            args.config,
             models=args.models,
             device=args.device,
             download_missing=args.download_weights,
@@ -68,21 +75,21 @@ def main(argv: list[str] | None = None) -> None:
         from .weights import download_config_weights
 
         for path, downloaded in download_config_weights(
-            args.config or Path("config/predict.yaml"), models=args.models
+            args.config, models=args.models
         ):
             print(f"{'Downloaded' if downloaded else 'Verified existing'}: {path}")
     else:
         from .runtime import RunContext, resolve_device
         from .settings import DatasetSettings, TrainingConfig, load_config
 
-        cfg = load_config(
-            args.config
-            or Path(
-                "config/train.yaml"
-                if args.command == "train"
-                else "config/inference.yaml"
-            )
+        path = args.config or Path(
+            "config/train.yaml" if args.command == "train" else "config/inference.yaml"
         )
+        if not path.is_file() and args.config is None:
+            parser.error(
+                f"{args.command} needs --config PATH outside the checkout (a dataset configuration)"
+            )
+        cfg = load_config(path)
         if not isinstance(cfg, DatasetSettings) or not cfg.data.root.strip():
             raise ValueError("Training/evaluation requires an explicit dataset root")
         selected = cfg.selected(args.models)
@@ -122,21 +129,3 @@ def main(argv: list[str] | None = None) -> None:
             print(
                 f"Saved metrics: {context.logs_dir / 'metrics.json'}", file=sys.stderr
             )
-
-
-def legacy_inference(argv: list[str] | None = None) -> None:
-    """One-release compatibility for historical no-image dataset evaluation."""
-    argv = list(sys.argv[1:] if argv is None else argv)
-    if (
-        "--help" in argv
-        or "-h" in argv
-        or "--image" in argv
-        or any(arg.startswith("--image=") for arg in argv)
-    ):
-        main(["predict", *argv])
-        return
-    print(
-        "Deprecated: inference.py without --image evaluates a dataset; use deepfake-detection evaluate.",
-        file=sys.stderr,
-    )
-    main(["evaluate", *argv])

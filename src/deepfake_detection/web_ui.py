@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import argparse
 from pathlib import Path
 
 import gradio as gr
@@ -12,7 +11,6 @@ from PIL import Image
 from . import InferenceResult, InferenceService
 from .visualization import render_comparison, save_result
 
-DEFAULT_CONFIG_PATH = Path("config/predict.yaml")
 EXPORT_DIR = Path("outputs/cam_exports")
 _SERVICE: InferenceService | None = None
 
@@ -48,7 +46,7 @@ def predict_and_visualize(image: Image.Image) -> tuple[np.ndarray, str]:
 
 
 def build_interface(
-    config_path: Path = DEFAULT_CONFIG_PATH, *, download_missing: bool = False
+    config_path: Path | None = None, *, download_missing: bool = False
 ) -> gr.Interface:
     """Bind each interface to its own cached service instance."""
     service = InferenceService.from_config(
@@ -67,19 +65,3 @@ def build_interface(
         title="Real vs Fake Face Detection",
         description="Upload an image to compare model scores and Grad-CAM visualizations.",
     )
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description="Deepfake detection UI")
-    parser.add_argument("--config", type=Path, default=DEFAULT_CONFIG_PATH)
-    parser.add_argument(
-        "--download-weights",
-        action="store_true",
-        help="Download missing compatible release weights",
-    )
-    args = parser.parse_args()
-    build_interface(args.config, download_missing=args.download_weights).launch()
-
-
-if __name__ == "__main__":
-    main()

@@ -20,3 +20,11 @@ weights/*.part
 
 # Local quickstart environment
 .venv/
+
+# Generated Python/build/tool artifacts
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/

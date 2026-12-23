@@ -15,6 +15,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: pyproject.toml
       - name: Install ruff
         run: pip install ruff
       - name: Lint (Ruff)
@@ -29,6 +30,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: pyproject.toml
       - name: Install pytest only
         run: pip install pytest
       - name: Run smoke tests
@@ -47,6 +49,7 @@ jobs:
         with:
           python-version: '3.12'
           cache: 'pip'
+          cache-dependency-path: pyproject.toml
       - name: Install CPU PyTorch
         run: pip install torch==2.9.0 torchvision==0.24.0 --index-url https://download.pytorch.org/whl/cpu
       - name: Build source distribution and wheel
@@ -61,6 +64,6 @@ jobs:
           python -I -c "from pathlib import Path; import sysconfig; import deepfake_detection; from deepfake_detection import InferenceService; assert Path(deepfake_detection.__file__).is_relative_to(sysconfig.get_path('purelib'))"
           deepfake-detection --help
           python -I -m deepfake_detection --help
-          deepfake-detection-ui --help
+          deepfake-detection ui --help
       - name: Run checkpoint guards and training/inference round trip
         run: python -m pytest -q -m "unit or integration"

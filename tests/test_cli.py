@@ -1,9 +1,10 @@
-"""Explicit command dispatch, compatibility wrappers, and JSON output."""
+"""Installed CLI dispatch, bundled defaults, and JSON output."""
 
 import json
 import os
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 import torch
@@ -13,17 +14,19 @@ from deepfake_detection.catalog import build_model
 from deepfake_detection.cli import main
 from deepfake_detection.settings import DetectorSettings
 
-from .support import ROOT
 
-
-@pytest.mark.parametrize("command", ["predict", "evaluate", "train", "weights"])
+@pytest.mark.parametrize("command", ["predict", "evaluate", "train", "weights", "ui"])
 def test_command_help_is_lightweight(command, tmp_path):
     script = (
         "from deepfake_detection.cli import main; import sys; "
         + f"\ntry: main([{command!r},'--help'])\nexcept SystemExit as e: assert e.code == 0\nassert 'torch' not in sys.modules\nassert 'gradio' not in sys.modules"
     )
     subprocess.run(
-        [sys.executable, "-I", "-c", script], cwd=tmp_path, check=True, capture_output=True, text=True
+        [sys.executable, "-I", "-c", script],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
     )
 
 
@@ -33,16 +36,15 @@ def test_predict_requires_images():
     assert error.value.code == 2
 
 
-@pytest.mark.parametrize(
-    "script", ["inference.py", "train.py", "download_weights.py", "web_ui.py"]
-)
-def test_checkout_entrypoints_delegate_to_installed_package(script, tmp_path):
+@pytest.mark.parametrize("module", [False, True])
+def test_installed_launcher_from_unrelated_directory(module, tmp_path):
+    launcher = (
+        [sys.executable, "-I", "-m", "deepfake_detection"]
+        if module
+        else [str(Path(sys.executable).with_name("deepfake-detection"))]
+    )
     subprocess.run(
-        [sys.executable, "-I", str(ROOT / script), "--help"],
-        cwd=tmp_path,
-        check=True,
-        capture_output=True,
-        text=True,
+        [*launcher, "--help"], cwd=tmp_path, check=True, capture_output=True, text=True
     )
 
 
@@ -102,16 +104,29 @@ def test_predict_json_reports_effective_cpu(tmp_path):
     assert rows[0]["exports"]["metadata"] != rows[1]["exports"]["metadata"]
 
 
-def test_legacy_evaluation_warns_and_delegates(monkeypatch, capsys):
-    from deepfake_detection.cli import legacy_inference
+def test_ui_subcommand_delegates_without_its_own_parser(monkeypatch, tmp_path):
+    from types import SimpleNamespace
 
-    observed = []
-    monkeypatch.setattr(
-        "deepfake_detection.cli.main", lambda args: observed.append(args)
-    )
-    legacy_inference(["--config", "eval.yaml"])
-    assert observed == [["evaluate", "--config", "eval.yaml"]]
-    assert "Deprecated" in capsys.readouterr().err
+    seen = []
+
+    def create(path, *, download_missing):
+        seen.append((path, download_missing))
+        return SimpleNamespace(launch=lambda: seen.append("launched"))
+
+    monkeypatch.setattr("deepfake_detection.web_ui.build_interface", create)
+    path = tmp_path / "custom.yaml"
+    main(["ui", "--config", str(path), "--download-weights"])
+    assert seen == [(path, True), "launched"]
+
+
+def test_dataset_command_without_checkout_requests_config(
+    tmp_path, monkeypatch, capsys
+):
+    monkeypatch.chdir(tmp_path)
+    with pytest.raises(SystemExit) as error:
+        main(["evaluate"])
+    assert error.value.code == 2
+    assert "--config PATH" in capsys.readouterr().err
 
 
 def test_evaluation_rejects_predict_only_settings(tmp_path):
@@ -147,3 +162,48 @@ def test_cuda_fallback_is_reported(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr("deepfake_detection.visualization.save_result", lambda *a: {})
     main(["predict", "--image", str(tmp_path / "image.png"), "--device", "cuda"])
     assert json.loads(capsys.readouterr().out)["effective_device"] == "cpu"
+
+
+def test_bundled_prediction_defaults_work_without_checkout(tmp_path, monkeypatch):
+    from deepfake_detection import InferenceService
+    from deepfake_detection.settings import load_config
+
+    model = build_model(DetectorSettings(architecture="efficientformerv2_s1"))
+    weights = tmp_path / "weights/efficientformerv2_s1.pth"
+    weights.parent.mkdir()
+    torch.save(model.state_dict(), weights)
+    image = tmp_path / "one.png"
+    Image.new("RGB", (64, 64), "red").save(image)
+    # A cwd-relative config must not shadow the installed default resource.
+    (tmp_path / "config").mkdir()
+    (tmp_path / "config/predict.yaml").write_text("invalid: config")
+    monkeypatch.chdir(tmp_path)
+    assert load_config().selection == ["efficientformerv2_s1"]
+    expected = (
+        InferenceService.from_config(device="cpu")
+        .predict(image, gradcam=False)
+        .predictions[0]
+        .to_dict()
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "deepfake_detection",
+            "predict",
+            "--image",
+            str(image),
+            "--device",
+            "cpu",
+            "--no-cam",
+        ],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+        env={**os.environ, "OMP_NUM_THREADS": "2"},
+    )
+    payload = json.loads(result.stdout)
+    assert payload["predictions"] == [expected]
+    assert Path(payload["exports"]["metadata"]).is_file()

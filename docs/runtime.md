@@ -9,6 +9,8 @@
   request locking. Results and visualization remain presentation-only objects.
 - `deepfake_detection.weights` validates full download plans before any side effects;
   loading itself never downloads. Existing user checkpoints are preserved.
+- `cli.main` owns argument parsing for prediction, weights, UI and dataset commands.
+  UI imports are lazy; bundled prediction defaults are read through package resources.
 - The CLI calls `training.train_model` or `evaluation.evaluate_model` directly.
   `RunContext.create` owns run directories/snapshots; checkpoint publication and
   resume validation remain in `runtime`. There is no generic mode dispatcher.

@@ -1,7 +1,13 @@
 # Configuration
 
-`config/predict.yaml` is the default for image inference and the UI. It contains
-models, weights and labels; no dataset or training configuration is created:
+Image inference, weights and UI use the bundled `deepfake_detection/predict.yaml`
+resource by default. It is installed in the wheel, so these operations work outside
+a checkout. The default selects EfficientFormerV2-S1 and stores weights beneath
+`weights/` relative to the working directory. Paths in custom configs follow the
+same cwd-relative policy; they are not relative to the YAML file.
+
+To customize, save a YAML file such as `my-detectors.yaml` and pass
+`--config my-detectors.yaml` or `InferenceService.from_config("my-detectors.yaml")`:
 
 ```yaml
 mode: predict
@@ -14,38 +20,36 @@ models:
 selection: [detector]
 ```
 
-`PredictSettings` validates this input and can be passed directly to
-`InferenceService`. Each entry becomes a `DetectorSettings` with resolved identity,
-size, preprocessing and labels. Unknown fields and invalid selections fail early.
-Weights without saved labels need an explicit mapping; checkpoint labels must agree.
+`PredictSettings` validates this input and can be passed directly to the service.
+Each entry becomes `DetectorSettings` with a resolved identity, image size,
+preprocessing and labels. Prediction constructs no dataset/training config.
+Unknown fields, invalid selections and missing/conflicting label metadata fail.
 
-Historical `config/inference.yaml`, `train.yaml`, `smoke.yaml`, and Python callers
-constructing `OrchestratorConfig` still work via
-`deepfake_detection.config_schema.OrchestratorConfig`. The adapter
-validates/normalizes those inputs once, including defaults, per-model overrides,
-transform inheritance and historical builder names. It returns the same resolved
-settings used by modern prediction. Runtime code never merges defaults or converts
-prediction settings into legacy configurations. Dataset commands require a root.
-For `mode: dataset`, omitted/null training settings resolve to `TrainingConfig`
-defaults; prediction-only settings keep training absent.
+Historical `config/inference.yaml`, `train.yaml` and `smoke.yaml` still work.
+`deepfake_detection.config_schema.OrchestratorConfig` validates and normalizes these
+inputs once, preserving defaults, per-model overrides, transform inheritance and
+recognized historical builder identifiers. The shared Python file loader is
+`deepfake_detection.settings.load_config`; `load_config()` reads bundled defaults.
+Runtime code does not re-merge defaults or translate modern prediction into legacy
+configuration.
 
-Legacy image-size precedence remains inference override, training override, model
-size, model kwargs size, dataset size; training ignores the inference override.
-Per-model labels take precedence over dataset labels and must match saved metadata.
-`deepfake_detection.settings.load_config` is the common Python file loader.
+Dataset commands require a root containing ImageFolder splits/classes. For
+`mode: dataset`, omitted/null training settings resolve to `TrainingConfig`
+defaults; prediction-only settings leave training absent. The checkout's example
+training/evaluation configs refer to sample dataset paths that you must provide.
 
-The catalog owns construction and capabilities: `efficientformerv2_s1`,
-`efficientnet_b3_legacy`, and `faster_vit_2_224` identify the releases.
-`timm:efficientnet_b3` is a different topology. Advanced classification supports
-`timm:<model_id>`; Grad-CAM/warmup require explicitly registered target/head metadata.
-Arbitrary Python import builders remain unsupported. Install `.[models]` for the
-released EfficientNet/FasterViT backends; their historical YAML names still resolve.
+Legacy image-size precedence is inference override, training override, model size,
+model kwargs size, dataset size; training ignores the inference override. Per-model
+labels override dataset labels and must agree with saved checkpoint metadata.
 
-Settings/catalog imports load no PyTorch, UI or training code. The removed internal
-`config`, `model_factory`, `model_registry`, `engine` and `orchestrator` modules are
-replaced by this loader, `catalog.build_model`, and direct training/evaluation
-functions. Public service/results, root scripts and checkpoint formats are retained.
+Architecture IDs belong to the catalog: `efficientformerv2_s1`,
+`efficientnet_b3_legacy` and `faster_vit_2_224` identify the releases.
+`timm:efficientnet_b3` is a different topology. Advanced classification accepts
+`timm:<model_id>`; CAM/warmup require registered target/head capabilities. Install
+`.[models]` for the released EfficientNet/FasterViT backends.
 
-The old `orchestration.*` Python import paths are retired; import the corresponding
-modules from `deepfake_detection` instead. Recognized historical YAML builder names
-are configuration identifiers, not Python imports, and remain accepted unchanged.
+Settings/catalog imports load no PyTorch, UI or training code. Historical YAML
+builder names remain identifiers handled by the adapter, including the old
+`orchestration.model_registry:*` names; they are not arbitrary Python imports.
+Retired `orchestration.*` Python callers should import the corresponding modules
+from `deepfake_detection`. See [runtime.md](runtime.md) for ownership.
