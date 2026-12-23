@@ -1,5 +1,0 @@
-include CONTRIBUTING.md requirements.txt
-include .github/workflows/ci.yml
-recursive-include config *.yaml
-recursive-include docs *.md *.pdf *.jpg *.png *.webp
-recursive-include samples *.md *.json *.jpg

@@ -50,10 +50,10 @@ python -m pytest -q -m 'unit or integration'
 
 CI uses the built wheel, including an import and command smoke test from outside
 the checkout. Configuration and image paths remain explicit user inputs; examples
-using relative paths should be run from the checkout root. The wheel includes
-the runtime and its bundled prediction defaults. Dataset
-configuration examples, sample images, docs and paper are included in the source
-distribution, not the wheel. The only console command is deepfake-detection; use
+using relative paths should be run from the checkout root. Wheels and source
+archives contain the runtime and its bundled prediction defaults. Use a Git
+checkout for development, tests, dataset configuration examples, sample images,
+docs and the research paper. The only console command is deepfake-detection; use
 its ui subcommand for the optional browser interface.
 
 Run prediction/weights/UI without --config to exercise the packaged defaults from
