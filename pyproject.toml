@@ -24,6 +24,11 @@ dependencies = [
   "matplotlib==3.10.7",
 ]
 
+[project.urls]
+Repository = "https://github.com/thourihan/DeepfakeDetection"
+Documentation = "https://github.com/thourihan/DeepfakeDetection#readme"
+Issues = "https://github.com/thourihan/DeepfakeDetection/issues"
+
 [project.scripts]
 deepfake-detection = "deepfake_detection.cli:main"
 

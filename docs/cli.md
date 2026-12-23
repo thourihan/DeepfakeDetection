@@ -14,9 +14,36 @@ deepfake-detection train --config config/train.yaml
 deepfake-detection train --config config/train.yaml --models efficientnet_b3 --resume runs/model/run/checkpoints/latest.ckpt
 ```
 
-Install `.[ui]`, `.[models]` or `.[train]` for optional UI, released backends or
-training output support. `requirements.txt` installs all runtime features;
-`.[ui,models,train,test]` is the complete development profile.
+## Installation
+
+The README has the Linux CPU quick start. Install the PyTorch 2.9.0 / torchvision
+0.24.0 wheels for your hardware before installing the project. For CUDA, use the
+[PyTorch installation guide](https://pytorch.org/get-started/previous-versions/).
+On macOS, use the default PyTorch index instead of the CPU index. On Windows,
+create the environment with `py -3.12 -m venv .venv` and activate it with
+`.venv\Scripts\Activate.ps1`. Linux/Python 3.12 is tested in CI; Windows and macOS
+are not verified there.
+
+From a checkout, choose the features you need:
+
+| Install | Capabilities |
+| --- | --- |
+| `python -m pip install .` | Default-model inference, Grad-CAM and evaluation |
+| `python -m pip install '.[models]'` | Additional released EfficientNet/FasterViT backends |
+| `python -m pip install '.[ui]'` | Gradio browser interface |
+| `python -m pip install '.[train,models]'` | Training with the models in the example training config |
+| `python -m pip install -r requirements.txt` | All runtime features |
+
+`pyproject.toml` owns dependency versions; `requirements.txt` selects the complete
+runtime profile. Grad-CAM includes plotting and scoring dependencies in the core
+profile. See [CONTRIBUTING.md](../CONTRIBUTING.md) for development and tests.
+
+The installed package includes prediction defaults. Prediction, `weights` and `ui`
+work outside a checkout; relative weights, images and output paths resolve against
+the working directory. Use a Git checkout for samples, dataset configuration
+examples, docs and the paper. Datasets and checkpoints are supplied separately.
+`python -m deepfake_detection` runs the same CLI; see the
+[migration table](#migrating-old-commands) for retired scripts.
 
 ## Prediction and weights
 
