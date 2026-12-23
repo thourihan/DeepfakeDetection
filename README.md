@@ -7,7 +7,7 @@
 
 Make deepfake detection easier to explore by comparing models and seeing which image regions influence their predictions.
 
-| Input | Grad-CAM (earlier checkpoints) |
+| Input | Grad-CAM |
 | --- | --- |
 | <img src="docs/images/mark-zuckerberg-deepfake.webp" alt="Historical deepfake input" width="300"> | <img src="docs/images/mark-zuckerberg-deepfake-heatmap.png" alt="Grad-CAM overlay for the historical deepfake input" width="224"> |
 | <img src="docs/images/donald-trump-real.jpg" alt="Historical real-image input" width="300"> | <img src="docs/images/donald-trump-real-heatmap.png" alt="Grad-CAM overlay for the historical real-image input" width="224"> |
