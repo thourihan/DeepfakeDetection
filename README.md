@@ -92,8 +92,9 @@ The installed package includes prediction defaults, so prediction, `weights` and
 working directory; pass absolute image/config paths when appropriate. Use
 `--config my-detectors.yaml` or `from_config(path)` to override the defaults.
 
-The source is under `src/deepfake_detection/`. Wheels contain the runtime and its
-small default configuration, not datasets, weights, samples or research material.
+The source is under `src/deepfake_detection/`. Wheels and source archives contain the runtime and its
+small default configuration. Use a Git checkout for the full examples, samples,
+docs and paper; datasets and weights are supplied separately.
 `python -m deepfake_detection` runs the same CLI. See the
 [command migration table](docs/cli.md#migrating-old-commands) for retired scripts.
 
