@@ -1,0 +1,19 @@
+async function responseJSON(response) {
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.detail || "The request failed. Please try again.");
+  return payload;
+}
+
+export function getModels() {
+  return fetch("/api/models").then(responseJSON);
+}
+
+export function analyze(file, models) {
+  const query = new URLSearchParams();
+  models.forEach((model) => query.append("model", model));
+  return fetch(`/api/analyze?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream", "X-Studio-Request": "1" },
+    body: file,
+  }).then(responseJSON);
+}
