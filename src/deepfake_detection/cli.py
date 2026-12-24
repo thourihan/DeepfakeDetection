@@ -34,6 +34,17 @@ def main(argv: list[str] | None = None) -> None:
     _selection(train)
     train.add_argument("--device")
     train.add_argument(
+        "--recipe",
+        choices=["genvidbench-fast"],
+        help="Prepare the pinned small video subset and train a cached-feature baseline",
+    )
+    train.add_argument(
+        "--data-root",
+        type=Path,
+        default=None,
+        help="Dataset download/preparation root for --recipe",
+    )
+    train.add_argument(
         "--resume",
         type=Path,
         help="One explicit complete training checkpoint (single model only)",
@@ -106,14 +117,24 @@ def main(argv: list[str] | None = None) -> None:
         from .runtime import RunContext, resolve_device
         from .settings import DatasetSettings, TrainingConfig, load_config
 
+        recipe = args.command == "train" and args.recipe is not None
+        if args.command == "train" and args.data_root is not None and not recipe:
+            parser.error("--data-root is only used with --recipe")
+        if recipe and args.config is not None:
+            parser.error("Use --recipe or --config, not both")
         path = args.config or Path(
             "config/train.yaml" if args.command == "train" else "config/inference.yaml"
         )
-        if not path.is_file() and args.config is None:
+        if not recipe and not path.is_file() and args.config is None:
             parser.error(
                 f"{args.command} needs --config PATH outside the checkout (a dataset configuration)"
             )
-        cfg = load_config(path)
+        if recipe:
+            from .video_dataset import prepare_genvidbench
+
+            cfg = prepare_genvidbench(args.data_root or Path("data"))
+        else:
+            cfg = load_config(path)
         if not isinstance(cfg, DatasetSettings) or not cfg.data.root.strip():
             raise ValueError("Training/evaluation requires an explicit dataset root")
         selected = cfg.selected(args.models)
@@ -153,3 +174,7 @@ def main(argv: list[str] | None = None) -> None:
             print(
                 f"Saved metrics: {context.logs_dir / 'metrics.json'}", file=sys.stderr
             )
+            if recipe:
+                from .video_reporting import report_genvidbench
+
+                report_genvidbench(context, cfg.data, settings)

@@ -99,6 +99,12 @@ release includes no authentication. Stop the server with Ctrl+C.
 
 ## Datasets
 
+`train --recipe genvidbench-fast --data-root /absolute/path/to/data` prepares the
+downloaded small video subset, trains MobileNetV4's cached-feature classifier and
+reports held-out-generator video metrics. See [the recipe](fast-training.md) for
+the pinned download command, exact splits and outputs. `--recipe` and `--config`
+are alternative inputs; the other dataset commands below retain their behavior.
+
 Dataset commands accept `--config`, `--models` and `--device`. In a checkout,
 training defaults to `config/train.yaml` and evaluation to `config/inference.yaml`.
 Outside a checkout, supply a dataset configuration explicitly; missing defaults

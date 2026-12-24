@@ -51,10 +51,13 @@ class Tiny(torch.nn.Module):
         return self.fc(self.features(x))
 
 
+@pytest.mark.parametrize("strategy", ["finetune", "linear_probe"])
 def test_interrupted_resume_matches_uninterrupted(
-    tmp_path, make_dataset, write_config, monkeypatch
+    tmp_path, make_dataset, write_config, monkeypatch, strategy
 ):
-    monkeypatch.setattr("deepfake_detection.training.build_model", lambda *a, **kw: Tiny())
+    monkeypatch.setattr(
+        "deepfake_detection.training.build_model", lambda *a, **kw: Tiny()
+    )
     make_dataset(tmp_path / "data")
     path = tmp_path / "config.json"
 
@@ -64,10 +67,12 @@ def test_interrupted_resume_matches_uninterrupted(
             data_root=tmp_path / "data",
             output_root=output,
             epochs=3,
-            warmup_epochs=1,
+            warmup_epochs=1 if strategy == "finetune" else 0,
         )
         raw = json.loads(path.read_text())
-        raw["defaults"]["training"].update(batch_size=3, accum_steps=2)
+        raw["defaults"]["training"].update(
+            batch_size=3, accum_steps=2, strategy=strategy
+        )
         path.write_text(json.dumps(raw))
         return raw
 
@@ -211,7 +216,9 @@ def test_resume_rejects_incomplete_or_changed_training_state(tmp_path, problem):
 def test_resume_preserves_historical_best_weights(
     tmp_path, make_dataset, write_config, monkeypatch, resume_case
 ):
-    monkeypatch.setattr("deepfake_detection.training.build_model", lambda *a, **kw: Tiny())
+    monkeypatch.setattr(
+        "deepfake_detection.training.build_model", lambda *a, **kw: Tiny()
+    )
     evaluations = iter([1.0, 0.25, 0.25])
     monkeypatch.setattr(
         "deepfake_detection.training._evaluate",

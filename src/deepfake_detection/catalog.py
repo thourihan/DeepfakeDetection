@@ -53,6 +53,13 @@ class Architecture:
 
 
 CATALOG = {
+    "mobilenetv4_conv_small": Architecture(
+        "mobilenetv4_conv_small",
+        "timm",
+        "mobilenetv4_conv_small.e2400_r224_in1k",
+        cam_target="blocks",
+        head="classifier",
+    ),
     "efficientformerv2_s1": Architecture(
         "efficientformerv2_s1",
         "timm",
@@ -85,8 +92,10 @@ def architecture(identity: str) -> Architecture:
         return CATALOG[identity]
     if identity.startswith("timm:") and identity[5:]:
         name = identity[5:]
-        if name == "efficientformerv2_s1":
+        if name in {"efficientformerv2_s1", "mobilenetv4_conv_small"}:
             return CATALOG[name]
+        if name == "mobilenetv4_conv_small.e2400_r224_in1k":
+            return CATALOG["mobilenetv4_conv_small"]
         # Unregistered timm backbones support classification; CAM needs an explicit capability.
         cam, head = ("layer4", "fc") if name.startswith("resnet") else (None, None)
         return Architecture(identity, "timm", name, cam_target=cam, head=head)

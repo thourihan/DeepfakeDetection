@@ -1,5 +1,8 @@
 # Training lifecycle
 
+For a small video-derived dataset and a one-command cached-feature baseline, see
+[the GenVidBench fast-training recipe](fast-training.md).
+
 Install `python -m pip install ".[train]"` for training, adding `models` when using
 the released EfficientNet/FasterViT backends.
 

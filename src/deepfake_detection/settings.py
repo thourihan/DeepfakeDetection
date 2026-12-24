@@ -26,6 +26,7 @@ class DataConfig(StrictSettings):
 
 
 class TrainingConfig(StrictSettings):
+    strategy: Literal["finetune", "linear_probe"] = "finetune"
     epochs: int = Field(10, gt=0)
     batch_size: int = Field(64, gt=0)
     num_workers: int = Field(4, ge=0)
@@ -36,6 +37,14 @@ class TrainingConfig(StrictSettings):
     accum_steps: int | None = Field(None, gt=0)
     early_stop_patience: int | None = Field(None, gt=0)
     warmup_epochs: int = Field(0, ge=0)
+
+    @model_validator(mode="after")
+    def compatible_strategy(self):
+        if self.strategy == "linear_probe" and self.warmup_epochs:
+            raise ValueError(
+                "linear_probe keeps the backbone frozen; warmup_epochs must be zero"
+            )
+        return self
 
     @field_validator("resume", mode="before")
     @classmethod
