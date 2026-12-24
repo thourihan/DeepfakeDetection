@@ -45,6 +45,7 @@ def release_config(tmp_path):
     from .support import ROOT
 
     data = yaml.safe_load((ROOT / "config/inference.yaml").read_text())
+    data["device"] = "cpu"
     weights = Path(os.environ.get("DEEPFAKE_WEIGHTS_DIR", str(ROOT / "weights")))
     for model in data["models"].values():
         model["inference"]["weights"] = str(

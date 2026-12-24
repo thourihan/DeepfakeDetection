@@ -1,5 +1,10 @@
 async function responseJSON(response) {
-  const payload = await response.json();
+  let payload;
+  try {
+    payload = await response.json();
+  } catch {
+    throw new Error("The server is unavailable. Please try again.");
+  }
   if (!response.ok) throw new Error(payload.detail || "The request failed. Please try again.");
   return payload;
 }

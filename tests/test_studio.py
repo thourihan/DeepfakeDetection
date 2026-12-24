@@ -206,6 +206,46 @@ def test_cross_origin_requests_and_untrusted_hosts_are_rejected(studio, image_by
         assert not calls
 
 
+@pytest.mark.parametrize("host", ["192.168.1.20", "studio.lan", "::1"])
+def test_explicit_hosts_accept_only_same_origin_analysis(studio, image_bytes, host):
+    path, _, _ = studio
+    address = f"[{host}]" if ":" in host else host
+    origin = f"http://{address}:8765"
+    with TestClient(
+        create_app(path, allowed_hosts=[host]),
+        base_url="http://localhost:8765",
+        headers={"Host": f"{address}:8765"},
+    ) as client:
+        assert client.get("/api/models").status_code == 200
+        assert (
+            client.post(
+                "/api/analyze?model=first",
+                content=image_bytes,
+                headers={**HEADERS, "Origin": origin},
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                "/api/analyze?model=first",
+                content=image_bytes,
+                headers={**HEADERS, "Origin": "http://other.lan:8765"},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get("/api/models", headers={"Host": "other.lan"}).status_code == 400
+        )
+
+
+@pytest.mark.parametrize(
+    "hosts", [["*"], ["http://studio.lan"], ["studio.lan:8765"], "studio.lan"]
+)
+def test_host_configuration_rejects_wildcards_and_urls(studio, hosts):
+    with pytest.raises(ValueError, match="host|port"):
+        create_app(studio[0], allowed_hosts=hosts)
+
+
 def test_busy_analysis_rejects_second_request_and_recovers(
     studio, image_bytes, monkeypatch
 ):

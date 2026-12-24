@@ -2,7 +2,7 @@
 
 `deepfake-detection` is the single installed command; `python -m deepfake_detection`
 uses the same parser. Run `deepfake-detection --help` or `<command> --help` for flags.
-Help does not load PyTorch, model weights or Gradio.
+Help does not load PyTorch, model weights or the optional web stack.
 
 ```bash
 deepfake-detection predict --image samples/real/neil_armstrong.jpg --device cpu --download-weights
@@ -30,7 +30,7 @@ From a checkout, choose the features you need:
 | --- | --- |
 | `python -m pip install .` | Default-model inference, Grad-CAM and evaluation |
 | `python -m pip install '.[models]'` | Additional released EfficientNet/FasterViT backends |
-| `python -m pip install '.[ui]'` | Gradio browser interface |
+| `python -m pip install '.[ui]'` | Local inference studio |
 | `python -m pip install '.[train,models]'` | Training with the models in the example training config |
 | `python -m pip install -r requirements.txt` | All runtime features |
 
@@ -59,11 +59,45 @@ Each prediction prints one JSON object on stdout with `source`, `predictions`,
 `exports` and `effective_device`. Warnings go to stderr. CUDA falls back to CPU if
 unavailable. `--no-cam` skips heatmaps; `--output-dir PATH` chooses export location.
 
-## UI and datasets
+## Local studio
 
-`ui` accepts `--config PATH` and `--download-weights`. Gradio is imported only when
-launching the UI, whose configuration selects models and device. Uploads are
-processed locally; exports go to `outputs/cam_exports/`.
+```bash
+python -m pip install '.[ui]'
+deepfake-detection ui --download-weights
+```
+
+Open **http://127.0.0.1:8765**. Choose an image and one or more configured models,
+then download the comparison PNG or JSON scores. Install `.[models,ui]` for the
+additional released backends. No Node installation or frontend build is needed.
+
+The studio accepts JPEG/PNG/WebP images up to 10 MiB and 20 megapixels. Models load
+on their first analysis and remain cached. `--download-weights` permits missing
+release checkpoints to download on demand; without it, loading stays offline.
+Uploads and results are temporary in-memory data. Downloads go to the browser's
+chosen location; the studio does not write images or exports into the server's
+working directory. The image CLI still writes to `outputs/inference/` by default.
+
+`--config PATH` selects model definitions, default selection and device. Paths in
+that file remain relative to the server's working directory. To bind another port
+or a specific private-network address:
+
+```bash
+deepfake-detection ui --config /absolute/path/to/predict.yaml --port 9000
+deepfake-detection ui --host 192.168.1.20 --port 8765
+```
+
+The bind address is automatically an accepted host. For all-interface binding,
+supply the exact address clients will use:
+
+```bash
+deepfake-detection ui --host 0.0.0.0 --allowed-host 192.168.1.20
+```
+
+Repeat `--allowed-host NAME` for additional hostnames/IPs; it accepts neither URLs,
+ports nor wildcard patterns. Use localhost or a trusted private network: this
+release includes no authentication. Stop the server with Ctrl+C.
+
+## Datasets
 
 Dataset commands accept `--config`, `--models` and `--device`. In a checkout,
 training defaults to `config/train.yaml` and evaluation to `config/inference.yaml`.
@@ -89,3 +123,6 @@ CLI; old command spellings are intentionally no longer supported.
 Remove `--config config/predict.yaml` to use bundled prediction defaults, or pass
 a custom YAML file. The old headless/UI requirements files are retired: use
 `pip install .`, `pip install '.[ui]'`, or the single `requirements.txt` instead.
+
+The browser studio replaces Gradio in v0.4.0. The `ui` command and custom configuration
+remain supported; the internal `deepfake_detection.web_ui` adapter is retired.

@@ -76,7 +76,12 @@ def test_cli_requires_weights_before_dataset_access(tmp_path):
 
 
 def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
-    from deepfake_detection import web_ui
+    from io import BytesIO
+
+    from fastapi.testclient import TestClient
+    from PIL import Image
+
+    from deepfake_detection.studio import create_app
 
     config = {
         "device": "cpu",
@@ -90,8 +95,16 @@ def test_ui_requires_weights_before_model_build(tmp_path, monkeypatch):
         pytest.fail("Model was built without trained weights")
 
     monkeypatch.setattr("deepfake_detection.detector.build_model", unexpected_build)
-    with pytest.raises(ValueError, match="requires trained weights"):
-        web_ui.initialize_from_config(path)
+    image = BytesIO()
+    Image.new("RGB", (32, 32)).save(image, format="PNG")
+    with TestClient(create_app(path), base_url="http://localhost") as client:
+        response = client.post(
+            "/api/analyze?model=test",
+            content=image.getvalue(),
+            headers={"Content-Type": "image/png", "X-Studio-Request": "1"},
+        )
+        assert response.status_code == 503
+        assert "configured weights" in response.json()["detail"]
 
 
 def test_default_selection_only_uses_released_models():
@@ -130,7 +143,7 @@ def test_released_checkpoint_loads_and_predicts(name, release_config):
     transform = build_transforms(
         resolved.image_size, resolved.preprocessing, train=False
     )
-    with Image.open(ROOT / "docs/images/donald-trump-real.jpg") as image:
+    with Image.open(ROOT / "samples/real/neil_armstrong.jpg") as image:
         batch = transform(image).unsqueeze(0)
     with torch.inference_mode():
         logits = model(batch)
@@ -139,24 +152,34 @@ def test_released_checkpoint_loads_and_predicts(name, release_config):
 
 
 @pytest.mark.artifact
-def test_ui_loads_released_default_and_generates_gradcam(
-    tmp_path, monkeypatch, release_config
-):
-    from deepfake_detection import web_ui
-    from deepfake_detection.settings import load_config
+@pytest.mark.parametrize(
+    "name", ["efficientformerv2_s1", "efficientnet_b3", "faster_vit_2_224"]
+)
+def test_ui_loads_released_models_and_generates_gradcam(name, release_config):
+    import base64
+    from io import BytesIO
 
-    weights_path = Path(
-        load_config(release_config).models["efficientformerv2_s1"].weights
-    )
-    if not weights_path.is_file():
-        pytest.skip("Download v0.3.0 release weights to exercise Grad-CAM")
-    monkeypatch.chdir(ROOT)
-    monkeypatch.setattr(web_ui, "EXPORT_DIR", tmp_path)
-    web_ui.initialize_from_config(release_config)
+    from fastapi.testclient import TestClient
     from PIL import Image
 
-    with Image.open(ROOT / "docs/images/donald-trump-real.jpg") as image:
-        overlay, summary = web_ui.predict_and_visualize(image.convert("RGB"))
-    assert overlay.ndim == 3 and overlay.shape[-1] == 3
-    assert "efficientformerv2_s1" in summary
-    assert list(tmp_path.glob("prediction_*.png"))
+    from deepfake_detection.settings import load_config
+    from deepfake_detection.studio import create_app
+
+    weights_path = Path(load_config(release_config).models[name].weights)
+    if not weights_path.is_file():
+        pytest.skip("Download v0.3.0 release weights to exercise Grad-CAM")
+    with TestClient(create_app(release_config), base_url="http://localhost") as client:
+        response = client.post(
+            f"/api/analyze?model={name}",
+            content=(ROOT / "samples/real/neil_armstrong.jpg").read_bytes(),
+            headers={"Content-Type": "image/jpeg", "X-Studio-Request": "1"},
+        )
+        assert response.status_code == 200
+        result = response.json()
+        assert result["effective_device"] == "cpu"
+        assert result["predictions"][0]["model_name"] == name
+        comparison = Image.open(
+            BytesIO(base64.b64decode(result["comparison"].split(",")[1]))
+        )
+        assert comparison.mode == "RGB"
+        assert comparison.width > 0 and comparison.height > 0

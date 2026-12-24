@@ -7,6 +7,7 @@ import logging
 import warnings
 from contextlib import asynccontextmanager
 from io import BytesIO
+from ipaddress import ip_address
 from pathlib import Path
 from threading import Lock
 from uuid import uuid4
@@ -15,7 +16,6 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from PIL import Image
 from starlette.concurrency import run_in_threadpool
-from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.staticfiles import StaticFiles
 
 from ..settings import load_config, select_models
@@ -110,9 +110,25 @@ class Studio:
             self.lock.release()
 
 
-def create_app(config_path=None, *, download_missing=False):
-    """Build a local-only app; model initialization waits until the first analysis."""
+def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
+    """Build a studio app; model initialization waits until the first analysis."""
     studio = Studio(load_config(config_path), download_missing)
+    hosts = {"localhost", "127.0.0.1", "::1"}
+    if isinstance(allowed_hosts, str):
+        raise ValueError(
+            "allowed_hosts must be a sequence of hostnames or IP addresses"
+        )
+    for host in allowed_hosts:
+        if not host or any(char in host for char in "*/?#@\\ \t\r\n"):
+            raise ValueError(
+                "Allowed hosts must be exact hostnames or IP addresses, without a port"
+            )
+        if ":" in host:
+            try:
+                ip_address(host)
+            except ValueError as error:
+                raise ValueError("Allowed hosts must not include a port") from error
+        hosts.add(host.lower().rstrip("."))
 
     @asynccontextmanager
     async def lifespan(app):
@@ -128,12 +144,17 @@ def create_app(config_path=None, *, download_missing=False):
         openapi_url=None,
         lifespan=lifespan,
     )
-    app.add_middleware(
-        TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1", "[::1]"]
-    )
 
     @app.middleware("http")
     async def local_requests(request: Request, call_next):
+        try:
+            hostname = (request.url.hostname or "").lower().rstrip(".")
+        except ValueError:
+            hostname = ""
+        if hostname not in hosts:
+            return JSONResponse(
+                {"detail": "This host is not allowed."}, status_code=400
+            )
         if request.method == "POST":
             origin = request.headers.get("origin")
             expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
@@ -144,7 +165,7 @@ def create_app(config_path=None, *, download_missing=False):
                 not in {"same-origin", "none"}
             ):
                 return JSONResponse(
-                    {"detail": "Use the studio from the same local address."},
+                    {"detail": "Use the studio from the same address."},
                     status_code=403,
                 )
         response = await call_next(request)

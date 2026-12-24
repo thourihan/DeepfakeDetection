@@ -7,10 +7,7 @@
 
 Make deepfake detection easier to explore by comparing models and seeing which image regions influence their predictions.
 
-| Input | Grad-CAM |
-| --- | --- |
-| <img src="docs/images/mark-zuckerberg-deepfake.webp" alt="Historical deepfake input" width="300"> | <img src="docs/images/mark-zuckerberg-deepfake-heatmap.png" alt="Grad-CAM overlay for the historical deepfake input" width="224"> |
-| <img src="docs/images/donald-trump-real.jpg" alt="Historical real-image input" width="300"> | <img src="docs/images/donald-trump-real-heatmap.png" alt="Grad-CAM overlay for the historical real-image input" width="224"> |
+[![Local inference studio with model scores and Grad-CAM comparisons](docs/images/studio.png)](docs/cli.md#local-studio)
 
 ## Try it
 
@@ -42,6 +39,7 @@ deepfake-detection ui --download-weights
 
 Supports EfficientFormerV2-S1, EfficientNet-B3 and FasterViT-2-224.
 The CLI and browser UI share the same inference service.
+Open **http://127.0.0.1:8765** after launching the UI.
 
 ## Use it in Python
 
@@ -60,7 +58,7 @@ the [Python API](docs/inference-service.md).
 
 - [Commands and installation](docs/cli.md) · [Python API](docs/inference-service.md)
 - [Configuration](docs/configuration.md) · [Checkpoints and downloads](docs/checkpoints.md)
-- [Training and evaluation](docs/training.md) · [Research paper](docs/project-report.pdf)
+- [Training and evaluation](docs/training.md) · [Research paper](docs/project-report.pdf) · [v0.4.0 release notes](docs/releases/v0.4.0.md)
 - [Contributing and tests](CONTRIBUTING.md) · [Runtime architecture](docs/runtime.md) · [Compatibility guarantees](docs/compatibility-contract.md)
 
 Found a bug or have an idea? [Open an issue](https://github.com/thourihan/DeepfakeDetection/issues).

@@ -61,8 +61,8 @@ display height. `gradcam=False` skips CAM work and leaves heatmap/overlay unset.
 CAM calls remove hooks and parameter gradients. Avoid constructing a service
 inside `torch.inference_mode()`.
 
-Prediction itself writes no files or starts servers. `save_result`, the CLI and
-UI explicitly export uniquely named files. `to_dict()` includes source and score
+Prediction itself writes no files or starts servers. `save_result` and the CLI
+write explicit exports; the studio offers downloads through the browser. `to_dict()` includes source and score
 metadata, excluding arrays. See [cli.md](cli.md) for stdout and export behavior.
 
 ## Labels, checkpoints and UI
@@ -73,6 +73,7 @@ are rejected. Raw release files need explicit fake/real labels, supplied by the
 bundled defaults. The released EfficientNet topology differs from timm EfficientNet.
 See [checkpoints.md](checkpoints.md) for formats, filenames and download verification.
 
-`deepfake-detection ui` binds an interface to its own service, formats results and
-saves comparison exports. It contains no alternate prediction/CAM implementation.
+`deepfake-detection ui` serves the local studio and caches a service per requested
+model. It formats results and returns overlays/comparisons for browser downloads,
+without writing server-side exports. It contains no alternate prediction/CAM implementation.
 Other frontends can call the same service and render its arrays and metadata.
