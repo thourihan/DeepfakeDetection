@@ -158,25 +158,6 @@ def test_missing_and_conflicting_labels(configured_service, tmp_path):
     assert InferenceService.from_config(path).model_names == ("small",)
 
 
-def test_ui_displays_the_same_service_result(configured_service, tmp_path, monkeypatch):
-    from PIL import Image
-
-    from deepfake_detection import InferenceService, web_ui
-
-    service = InferenceService.from_config(configured_service[0])
-    monkeypatch.setattr(web_ui, "_SERVICE", service)
-    monkeypatch.setattr(web_ui, "EXPORT_DIR", tmp_path / "exports")
-    image = Image.new("RGB", (128, 128), "red")
-    reference = service.predict(image)
-    overlay, text = web_ui.predict_and_visualize(image)
-    assert overlay.shape == (192, 384, 3)
-    assert "Large detector" in text
-    for p in reference.predictions:
-        assert p.label in text and f"{p.confidence:.2%}" in text
-    metadata = json.loads(next((tmp_path / "exports").glob("*.json")).read_text())
-    assert metadata == reference.to_dict()
-
-
 def test_image_cli_uses_service_without_dataset(configured_service, tmp_path):
     from PIL import Image
 
@@ -217,7 +198,7 @@ def test_service_import_does_not_load_ui_or_training_engine():
             sys.executable,
             "-c",
             "import deepfake_detection; import sys; "
-            'assert "gradio" not in sys.modules; assert "deepfake_detection.training" not in sys.modules; '
+            'assert "fastapi" not in sys.modules; assert "uvicorn" not in sys.modules; assert "deepfake_detection.training" not in sys.modules; '
             'assert "pytorch_grad_cam" not in sys.modules',
         ],
         cwd=ROOT,
@@ -240,7 +221,7 @@ def test_released_models_through_public_service(name, release_config):
             "Download release weights to verify the public service with this artifact"
         )
     service = InferenceService.from_config(cfg, models=[name], device="cpu")
-    path = ROOT / "docs/images/donald-trump-real.jpg"
+    path = ROOT / "samples/real/neil_armstrong.jpg"
     scores = service.predict(path, gradcam=False).predictions[0]
     visualized = service.predict(path).predictions[0]
     assert scores.confidence == pytest.approx(visualized.confidence)
@@ -250,42 +231,6 @@ def test_released_models_through_public_service(name, release_config):
     import numpy as np
 
     assert np.isfinite(visualized.heatmap).all()
-
-
-def test_interfaces_keep_their_own_service(tmp_path, monkeypatch):
-    from types import SimpleNamespace
-
-    import numpy as np
-    from PIL import Image
-
-    from deepfake_detection import InferenceResult, ModelPrediction, web_ui
-
-    def create(path, **kwargs):
-        result = InferenceResult(
-            (
-                ModelPrediction(
-                    str(path),
-                    str(path),
-                    0,
-                    "fake",
-                    0.8,
-                    (),
-                    overlay=np.zeros((32, 32, 3), dtype=np.uint8),
-                ),
-            )
-        )
-        return SimpleNamespace(predict=lambda image: result)
-
-    monkeypatch.setattr(web_ui.InferenceService, "from_config", create)
-    monkeypatch.setattr(
-        web_ui.gr, "Interface", lambda **kwargs: SimpleNamespace(fn=kwargs["fn"])
-    )
-    monkeypatch.setattr(web_ui, "EXPORT_DIR", tmp_path)
-    first = web_ui.build_interface(Path("first"))
-    second = web_ui.build_interface(Path("second"))
-    image = Image.new("RGB", (32, 32))
-    assert "first:" in first.fn(image)[1]
-    assert "second:" in second.fn(image)[1]
 
 
 @pytest.mark.parametrize(

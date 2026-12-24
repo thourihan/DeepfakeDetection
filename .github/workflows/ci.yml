@@ -42,7 +42,6 @@ jobs:
     env:
       OMP_NUM_THREADS: '2'
       MKL_NUM_THREADS: '2'
-      GRADIO_ANALYTICS_ENABLED: 'False'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -65,5 +64,6 @@ jobs:
           deepfake-detection --help
           python -I -m deepfake_detection --help
           deepfake-detection ui --help
-      - name: Run checkpoint guards and training/inference round trip
+          python -I -c "from importlib.resources import files; root = files('deepfake_detection.studio').joinpath('static'); assert all(root.joinpath(name).is_file() for name in ('index.html', 'styles.css', 'app.js', 'api.js'))"
+      - name: Run launcher/server, checkpoint and training/inference regressions
         run: python -m pytest -q -m "unit or integration"

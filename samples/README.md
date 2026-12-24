@@ -28,3 +28,6 @@ deepfake-detection predict --image samples/real/neil_armstrong.jpg samples/fake/
 
 The first command downloads the default EfficientFormerV2-S1 checkpoint if it is
 missing, then writes JSON scores and a Grad-CAM comparison PNG to outputs/inference.
+
+The studio screenshot in [the README](../README.md) shows the credited Neil Armstrong
+sample and Grad-CAM outputs from the released image detectors.

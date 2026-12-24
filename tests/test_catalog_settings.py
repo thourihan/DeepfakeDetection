@@ -16,7 +16,7 @@ def test_plain_settings_import_is_lightweight():
         [
             sys.executable,
             "-c",
-            "import deepfake_detection.settings; import deepfake_detection.weights; import sys; assert 'torch' not in sys.modules; assert 'gradio' not in sys.modules; assert 'deepfake_detection.config_schema' not in sys.modules",
+            "import deepfake_detection.settings; import deepfake_detection.weights; import sys; assert 'torch' not in sys.modules; assert 'fastapi' not in sys.modules; assert 'uvicorn' not in sys.modules; assert 'deepfake_detection.config_schema' not in sys.modules",
         ],
         check=True,
     )

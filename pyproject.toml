@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "deepfake-detection"
-version = "0.4.0.dev0"
+version = "0.4.0"
 description = "Image inference and Grad-CAM with lightweight deepfake detectors"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -35,8 +35,8 @@ deepfake-detection = "deepfake_detection.cli:main"
 [project.optional-dependencies]
 models = ["efficientnet_pytorch==0.7.1", "fastervit==1.0.0"]
 train = ["rich==14.2.0"]
-ui = ["gradio==5.49.1", "fastapi==0.119.0", "httpx==0.28.1", "uvicorn==0.37.0"]
-test = ["pytest>=8,<10", "ruff==0.14.1"]
+ui = ["fastapi==0.119.0", "uvicorn==0.37.0"]
+test = ["pytest>=8,<10", "ruff==0.14.1", "httpx==0.28.1"]
 
 [tool.setuptools]
 include-package-data = false

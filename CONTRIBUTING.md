@@ -51,7 +51,7 @@ python -m pytest -q -m 'unit or integration'
 CI uses the built wheel, including an import and command smoke test from outside
 the checkout. Configuration and image paths remain explicit user inputs; examples
 using relative paths should be run from the checkout root. Wheels and source
-archives contain the runtime and its bundled prediction defaults. Use a Git
+archives contain the runtime, bundled prediction defaults and studio assets. Use a Git
 checkout for development, tests, dataset configuration examples, sample images,
 docs and the research paper. The only console command is deepfake-detection; use
 its ui subcommand for the optional browser interface.
@@ -61,3 +61,11 @@ an unrelated directory. Dataset examples require explicit --config paths outside
 the checkout. CI must test the built wheel, including resource loading and lazy
 UI help, rather than relying on an editable source tree. Generated files belong
 under ignored build/dist/cache/output directories and must not be committed.
+
+The studio frontend is plain HTML/CSS/native JavaScript in
+`src/deepfake_detection/studio/static/`; it needs no Node tooling. Use an editable
+installation while changing assets, then verify the built wheel.
+`tests/test_cli.py::test_installed_ui_serves_packaged_assets_and_shuts_down` checks
+the actual launcher from an unrelated directory and is included in CPU CI. For
+browser review, upload a sample, compare models, download PNG/JSON, replace the
+image and test a narrow viewport; check both normal and error states.

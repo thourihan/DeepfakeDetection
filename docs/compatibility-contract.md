@@ -1,7 +1,7 @@
-# Compatibility contract for the inference-first cleanup
+# Compatibility guarantees
 
-This records the supported behavior after the inference-first cleanup. Internal
-module organization may change while these guarantees remain covered.
+These guarantees describe the supported v0.4.0 behavior. Internal module
+organization may change while these guarantees remain covered.
 
 ## Supported public surface
 
@@ -50,13 +50,13 @@ Historical root scripts and the separate UI command are intentionally retired;
 [cli.md](cli.md#migrating-old-commands) records replacements. Image CLI stdout
 remains JSON-per-image; diagnostics belong on stderr.
 
-The Gradio UI remains functional and calls the service. New UI/HTTP work is deferred
-until core cleanup finishes. UI adapters own presentation/export only.
+The custom studio calls the shared service and owns presentation/downloads only.
+It replaces the Gradio adapter. Browser downloads are explicit; analysis creates
+no server-side image/export files. Localhost is the default, with explicit
+private-network hosting options documented in [cli.md](cli.md#local-studio).
 
-Preserve the shipped YAML behavior during migration through an isolated adapter.
-New schemas can reject previously ignored typos; document this as an intentional
-validation improvement. Paths remain relative to cwd during the compatibility
-window unless an explicit new path policy is documented.
+Historical shipped YAML is read through an isolated adapter. Canonical settings
+reject unknown keys. Paths remain relative to the working directory.
 
 ## Training and evaluation
 
@@ -77,14 +77,13 @@ Calibration is separate from image argmax prediction. Test targets must never fi
 their own threshold. Reversed or unrelated saved class mappings must fail or be
 explicitly remapped according to a documented policy.
 
-## Internal surfaces that may retire
+## Retired internal surfaces
 
 The environment-variable training framework, `trainers.imagefolder_classifier`
 shim, `test.patch`, `ResolvedModelConfig`/`EngineConfig` conversion layers, internal
 orchestrator aliases and arbitrary YAML Python import-builder strings are not
-stable public APIs. Retire them when their replacements work, update references,
-and document migration for custom builders into explicit catalog/timm adapters.
-Do not leave a second implementation active to retain an undocumented internal API.
+stable public APIs and have been removed. Custom builders use explicit
+catalog/timm adapters rather than arbitrary Python import strings.
 
 ## Verification gates
 

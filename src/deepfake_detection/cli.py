@@ -45,11 +45,35 @@ def main(argv: list[str] | None = None) -> None:
     ui = commands.add_parser("ui", help="Launch the optional browser interface")
     ui.add_argument("--config", type=Path)
     ui.add_argument("--download-weights", action="store_true")
+    ui.add_argument(
+        "--host", default="127.0.0.1", help="Bind address (default: 127.0.0.1)"
+    )
+    ui.add_argument(
+        "--port", type=int, default=8765, help="Listen port (default: 8765)"
+    )
+    ui.add_argument(
+        "--allowed-host",
+        action="append",
+        default=[],
+        help="Additional exact hostname/IP accepted by the studio; repeat as needed",
+    )
     args = parser.parse_args(argv)
     if args.command == "ui":
-        from .web_ui import build_interface
+        if not 1 <= args.port <= 65535:
+            parser.error("--port must be between 1 and 65535")
+        if args.host in {"0.0.0.0", "::"} and not args.allowed_host:
+            parser.error(
+                "Wildcard binding needs --allowed-host with the server's actual hostname/IP"
+            )
+        from .studio import launch
 
-        build_interface(args.config, download_missing=args.download_weights).launch()
+        launch(
+            args.config,
+            download_missing=args.download_weights,
+            host=args.host,
+            port=args.port,
+            allowed_hosts=args.allowed_host,
+        )
     elif args.command == "predict":
         from . import InferenceService
         from .visualization import save_result

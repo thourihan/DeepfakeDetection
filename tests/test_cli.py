@@ -2,9 +2,14 @@
 
 import json
 import os
+import signal
+import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
 
 import pytest
 import torch
@@ -19,7 +24,7 @@ from deepfake_detection.settings import DetectorSettings
 def test_command_help_is_lightweight(command, tmp_path):
     script = (
         "from deepfake_detection.cli import main; import sys; "
-        + f"\ntry: main([{command!r},'--help'])\nexcept SystemExit as e: assert e.code == 0\nassert 'torch' not in sys.modules\nassert 'gradio' not in sys.modules"
+        + f"\ntry: main([{command!r},'--help'])\nexcept SystemExit as e: assert e.code == 0\nassert 'torch' not in sys.modules\nassert 'fastapi' not in sys.modules\nassert 'uvicorn' not in sys.modules"
     )
     subprocess.run(
         [sys.executable, "-I", "-c", script],
@@ -105,18 +110,111 @@ def test_predict_json_reports_effective_cpu(tmp_path):
 
 
 def test_ui_subcommand_delegates_without_its_own_parser(monkeypatch, tmp_path):
-    from types import SimpleNamespace
-
     seen = []
 
-    def create(path, *, download_missing):
-        seen.append((path, download_missing))
-        return SimpleNamespace(launch=lambda: seen.append("launched"))
+    def launch(path, **kwargs):
+        seen.append((path, kwargs))
 
-    monkeypatch.setattr("deepfake_detection.web_ui.build_interface", create)
+    monkeypatch.setattr("deepfake_detection.studio.launch", launch)
     path = tmp_path / "custom.yaml"
-    main(["ui", "--config", str(path), "--download-weights"])
-    assert seen == [(path, True), "launched"]
+    main(
+        [
+            "ui",
+            "--config",
+            str(path),
+            "--download-weights",
+            "--host",
+            "192.168.1.20",
+            "--port",
+            "9000",
+        ]
+    )
+    assert seen == [
+        (
+            path,
+            {
+                "download_missing": True,
+                "host": "192.168.1.20",
+                "port": 9000,
+                "allowed_hosts": [],
+            },
+        )
+    ]
+
+
+@pytest.mark.parametrize(
+    "flags", [["--port", "0"], ["--port", "65536"], ["--host", "0.0.0.0"]]
+)
+def test_ui_rejects_invalid_launch_options(flags):
+    with pytest.raises(SystemExit) as error:
+        main(["ui", *flags])
+    assert error.value.code == 2
+
+
+def test_ui_optional_dependency_error_is_actionable(tmp_path):
+    script = """
+import builtins
+original = builtins.__import__
+def without_web(name, *args, **kwargs):
+    if name == 'uvicorn':
+        raise ModuleNotFoundError('web dependency unavailable', name=name)
+    return original(name, *args, **kwargs)
+builtins.__import__ = without_web
+from deepfake_detection.cli import main
+try:
+    main(['ui'])
+except SystemExit as error:
+    assert "pip install '.[ui]'" in str(error)
+else:
+    raise AssertionError('Missing UI extra was ignored')
+"""
+    subprocess.run([sys.executable, "-I", "-c", script], cwd=tmp_path, check=True)
+
+
+@pytest.mark.integration
+def test_installed_ui_serves_packaged_assets_and_shuts_down(tmp_path):
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    process = subprocess.Popen(
+        [sys.executable, "-I", "-m", "deepfake_detection", "ui", "--port", str(port)],
+        cwd=tmp_path,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 20
+        while True:
+            if process.poll() is not None:
+                raise AssertionError(process.communicate())
+            try:
+                with urlopen(
+                    f"http://127.0.0.1:{port}/api/models", timeout=1
+                ) as response:
+                    assert json.load(response)["selection"] == ["efficientformerv2_s1"]
+                break
+            except (URLError, TimeoutError):
+                assert time.monotonic() < deadline, "Studio did not start"
+                time.sleep(0.1)
+        for resource, expected in (
+            ("/", b"Image analysis"),
+            ("/app.js", b"getModels"),
+            ("/api.js", b"X-Studio-Request"),
+            ("/styles.css", b"background"),
+        ):
+            with urlopen(f"http://127.0.0.1:{port}{resource}", timeout=2) as response:
+                assert expected in response.read()
+    finally:
+        process.terminate()
+        try:
+            _, stderr = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise AssertionError("Studio did not shut down") from None
+    assert process.returncode in (0, -signal.SIGTERM), stderr
+    assert "Application shutdown complete." in stderr
 
 
 def test_dataset_command_without_checkout_requests_config(
