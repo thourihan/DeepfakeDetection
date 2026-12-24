@@ -35,8 +35,11 @@ deepfake-detection = "deepfake_detection.cli:main"
 [project.optional-dependencies]
 models = ["efficientnet_pytorch==0.7.1", "fastervit==1.0.0"]
 train = ["rich==14.2.0"]
-ui = ["gradio==5.49.1", "fastapi==0.119.0", "httpx==0.28.1"]
+ui = ["gradio==5.49.1", "fastapi==0.119.0", "httpx==0.28.1", "uvicorn==0.37.0"]
 test = ["pytest>=8,<10", "ruff==0.14.1"]
+
+[tool.setuptools]
+include-package-data = false
 
 [tool.setuptools.packages.find]
 where = ["src"]
@@ -56,7 +59,7 @@ markers = [
 ]
 
 [tool.setuptools.package-data]
-deepfake_detection = ["predict.yaml"]
+deepfake_detection = ["predict.yaml", "studio/static/*"]
 
 [tool.ruff]
 target-version = "py312"
