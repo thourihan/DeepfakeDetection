@@ -58,7 +58,6 @@ def benchmark_detector(
     reference: str | Path,
     frames: Path,
     device: str = "cpu",
-    weights: Path | None = None,
 ) -> dict:
     spec, base = load_spec(reference)
     frames = Path(frames)
@@ -66,7 +65,7 @@ def benchmark_detector(
     rows = [r for r in manifest["videos"] if r["split"] in {"val", "test"}]
     if not rows:
         raise ValueError(f"{frames}: no val or test videos to benchmark")
-    scorer = build_scorer(spec, base, device, weights)
+    scorer = build_scorer(spec, base, device)
     scores, spent, count = [], 0.0, 0
     for row in rows:
         images = []

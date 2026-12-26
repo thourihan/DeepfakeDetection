@@ -1,13 +1,11 @@
 """Video detector specs, separate from the still-image model catalog (issue #96).
 
 A video detector is a frame scorer plus the rules that turn frame scores into a verdict:
-how many frames to sample, how to combine them, and the cutoff. Two kinds exist:
+how many frames to sample, how to combine them, and the cutoff. The one kind today is
+``frozen-head``: a frozen timm backbone with a small logistic-regression head we trained.
+It is stored as a directory with ``detector.json`` and ``head.npz`` (plain arrays, no pickle).
 
-* ``external``: third-party weights registered in ``external.py`` (pinned and verified).
-* ``frozen-head``: a frozen timm backbone with a small logistic-regression head we trained.
-  Stored as a directory with ``detector.json`` and ``head.npz`` (plain arrays, no pickle).
-
-``deepfake-detection predict-video --detector NAME_OR_PATH`` loads either kind.
+``deepfake-detection predict-video --detector NAME_OR_PATH`` loads a built-in name or such a directory.
 """
 
 from __future__ import annotations
@@ -20,7 +18,7 @@ import numpy as np
 
 from .video import AGGREGATORS
 
-KINDS = ("external", "frozen-head")
+KINDS = ("frozen-head",)
 SPEC_FILE = "detector.json"
 HEAD_FILE = "head.npz"
 
@@ -37,8 +35,6 @@ class DetectorSpec:
     license: str = ""
     notes: str = ""
     limits: tuple[str, ...] = ()  # known weaknesses, shown to people using the verdict
-    # external
-    external: str | None = None
     # frozen-head
     backbone: str | None = None
     mean: tuple[float, float, float] = (0.485, 0.456, 0.406)
@@ -58,8 +54,6 @@ class DetectorSpec:
             raise ValueError(
                 f"aggregation must be one of {sorted(AGGREGATORS)}, got {self.aggregation!r}"
             )
-        if self.kind == "external" and not self.external:
-            raise ValueError("an external detector needs `external`")
         if self.kind == "frozen-head" and not self.backbone:
             raise ValueError("a frozen-head detector needs `backbone`")
         if "/" in self.head or "\\" in self.head:
@@ -69,42 +63,21 @@ class DetectorSpec:
 PACKAGED = Path(__file__).parent / "detector_data"
 
 
-def builtin_detectors() -> dict[str, DetectorSpec]:
-    from .external import EXTERNAL_DETECTORS
-
-    registry = {
-        name: DetectorSpec(
-            name=name,
-            kind="external",
-            external=name,
-            threshold=spec.threshold if spec.threshold is not None else 0.5,
-            license=spec.license,
-            notes=f"Third-party weights from {spec.source_url}",
-            limits=(
-                "Trained by its authors on other data; not trained or modified here.",
-                "On re-encoded GenVidBench clips it flagged most real clips as fake at its own cutoff.",
-            ),
-        )
-        for name, spec in EXTERNAL_DETECTORS.items()
-    }
-    for directory in sorted(PACKAGED.glob(f"*/{SPEC_FILE}")):
-        registry[directory.parent.name] = (
-            None  # resolved from its directory in load_spec
-        )
-    return registry
+def builtin_detectors() -> list[str]:
+    return sorted(
+        directory.parent.name for directory in PACKAGED.glob(f"*/{SPEC_FILE}")
+    )
 
 
 def load_spec(reference: str | Path) -> tuple[DetectorSpec, Path | None]:
     """Resolve a built-in name, a detector directory, or a detector.json path."""
     registry = builtin_detectors()
-    if str(reference) in registry and registry[str(reference)] is not None:
-        return registry[str(reference)], None
     path = PACKAGED / str(reference) if str(reference) in registry else Path(reference)
     if path.is_dir():
         path = path / SPEC_FILE
     if not path.is_file():
         raise ValueError(
-            f"Unknown detector {str(reference)!r}: not one of {sorted(registry)} "
+            f"Unknown detector {str(reference)!r}: not one of {registry} "
             "and not a detector directory"
         )
     data = json.loads(path.read_text())
@@ -165,18 +138,8 @@ def save_frozen_head(directory: Path, spec: DetectorSpec, head) -> Path:
     return directory
 
 
-def build_scorer(
-    spec: DetectorSpec,
-    base: Path | None = None,
-    device: str = "cpu",
-    weights: Path | None = None,
-):
-    """Callable mapping RGB frames to P(fake) for any detector kind."""
-    if spec.kind == "external":
-        from .external import frame_scorer
-
-        return frame_scorer(spec.external, device, weights)
-
+def build_scorer(spec: DetectorSpec, base: Path, device: str = "cpu"):
+    """Callable mapping RGB frames to P(fake)."""
     import timm
     import torch
     from torchvision import transforms

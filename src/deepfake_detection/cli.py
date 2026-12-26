@@ -27,18 +27,13 @@ def main(argv: list[str] | None = None) -> None:
     predict.add_argument("--download-weights", action="store_true")
     predict.add_argument("--output-dir", type=Path, default=Path("outputs/inference"))
     clip = commands.add_parser(
-        "predict-video", help="Score a video with a pretrained external detector"
+        "predict-video", help="Score a video with a trained detector"
     )
     clip.add_argument("video", type=Path)
     clip.add_argument(
         "--detector",
         default="clip-probe-mixed",
         help="Built-in name or a detector directory (detector.json + head.npz)",
-    )
-    clip.add_argument(
-        "--weights",
-        type=Path,
-        help="External detectors: local file, default pinned download",
     )
     clip.add_argument("--frames", type=int, help="Default: the detector's own setting")
     clip.add_argument("--aggregation", help="Default: the detector's own setting")
@@ -178,9 +173,7 @@ def main(argv: list[str] | None = None) -> None:
                 normalize(args.video, video)
             verdict = predict_video(
                 video,
-                build_scorer(
-                    spec, base, str(resolve_device(args.device)), args.weights
-                ),
+                build_scorer(spec, base, str(resolve_device(args.device))),
                 count=args.frames or spec.frames,
                 rule=args.aggregation or spec.aggregation,
                 threshold=spec.threshold if args.threshold is None else args.threshold,

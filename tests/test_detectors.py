@@ -17,13 +17,9 @@ def head_spec(**changes):
 
 
 def test_builtin_name_resolves_and_unknown_name_is_rejected():
-    spec, base = detectors.load_spec("imager-1-pro")
-    assert (spec.kind, spec.external, spec.threshold, base) == (
-        "external",
-        "imager-1-pro",
-        0.64,
-        None,
-    )
+    spec, base = detectors.load_spec("clip-probe-mixed")
+    assert (spec.kind, spec.name) == ("frozen-head", "clip-probe-mixed")
+    assert base is not None and (base / detectors.HEAD_FILE).is_file()
     with pytest.raises(ValueError, match="Unknown detector"):
         detectors.load_spec("no-such-detector")
 
@@ -46,7 +42,7 @@ def test_invalid_specs_are_refused(changes):
 
 def test_spec_file_with_unknown_field_is_refused(tmp_path):
     (tmp_path / "detector.json").write_text(
-        json.dumps({"name": "x", "kind": "external", "external": "a", "oops": 1})
+        json.dumps({"name": "x", "kind": "frozen-head", "backbone": "a", "oops": 1})
     )
     with pytest.raises(ValueError, match="unknown fields"):
         detectors.load_spec(tmp_path)

@@ -13,7 +13,6 @@
     "Very small or heavily compressed uploads (about 144p, 80 kbit/s) catch fewer fakes: 73% against 85% for clean clips.",
     "Tested on short clips (2-8 s) from one dataset; real phone or social-media footage was not tested."
   ],
-  "external": null,
   "backbone": "vit_base_patch16_clip_224.openai",
   "mean": [
     0.48145466,

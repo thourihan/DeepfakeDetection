@@ -37,9 +37,8 @@ deepfake-detection predict-video clip.mp4 --device cpu
 ```
 
 Prints a verdict (`fake` or `real`), the probability, the per-frame scores and their
-timestamps. The default detector is a small trained head on top of frozen CLIP features;
-`--detector imager-1-pro` runs a third-party model instead. See [Video detection](docs/video.md)
-for how it was trained, where weights come from, and what the numbers do and do not show.
+timestamps. The detector is a small trained head on top of frozen CLIP features. See
+[Video detection](docs/video.md) for how it was trained and what the numbers do and do not show.
 
 ## Compare models or open the UI
 

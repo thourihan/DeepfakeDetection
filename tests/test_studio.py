@@ -390,7 +390,7 @@ def test_detector_list_exposes_limits_but_no_local_paths(video_studio):
     with TestClient(create_app(path), base_url="http://localhost") as client:
         payload = client.get("/api/detectors").json()
     names = [d["name"] for d in payload["detectors"]]
-    assert payload["default"] in names and "imager-1-pro" in names
+    assert payload["default"] in names
     probe = next(d for d in payload["detectors"] if d["name"] == "clip-probe-mixed")
     assert probe["limits"] and probe["trained_on_generators"] == ["ms", "t2vz", "vc2"]
     assert str(path.parent) not in json.dumps(payload)

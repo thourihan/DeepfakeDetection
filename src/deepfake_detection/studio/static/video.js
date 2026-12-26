@@ -161,7 +161,7 @@ function renderResults(result) {
   }
   const detector = result.detector;
   $("#v-detector-name").textContent = detector.name;
-  $("#v-detector-kind").textContent = detector.kind === "external" ? "Third-party weights" : "Trained here";
+  $("#v-detector-kind").textContent = "Trained here";
   $("#v-detector-notes").textContent = detector.notes;
   $("#v-detector-license").textContent = detector.license ? `License: ${detector.license}` : "";
   const limits = $("#v-detector-limits");
@@ -242,7 +242,7 @@ try {
     const text = document.createElement("span");
     text.textContent = detector.name;
     const small = document.createElement("small");
-    small.textContent = detector.kind === "external" ? "Third-party weights" : "Trained in this project";
+    small.textContent = "Trained in this project";
     text.append(small);
     label.append(radio, text);
     $("#v-detectors").append(label);
