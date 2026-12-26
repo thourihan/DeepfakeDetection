@@ -358,11 +358,13 @@ def prepare_genvidbench(data_root, profile="fast"):
         recipe["train_scenes_per_source"] = per_group
     normalized = profile.endswith("normalized")
     if normalized:
+        from . import clips
+
         recipe["normalized_clips"] = {
-            "size": 256,
-            "fps": 8,
+            "size": clips.SIZE,
+            "fps": clips.FPS,
             "codec": "mpeg4",
-            "qscale": 6,
+            "qscale": 6,  # no longer a real setting; kept so existing manifests still match
         }
     if train_fakes != ("ms",):
         recipe["train_fake_generators"] = list(train_fakes)
@@ -505,7 +507,7 @@ def finetune_variant(cfg):
     return cfg
 
 
-def large_variant(cfg, name="genvidbench-large"):
+def large_variant(cfg):
     """Fine-tune a larger pretrained backbone (weights already in the local cache)."""
     cfg = finetune_variant(cfg)
     name, model = next(iter(cfg.models.items()))

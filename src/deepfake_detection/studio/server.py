@@ -19,6 +19,7 @@ from PIL import Image
 from starlette.concurrency import run_in_threadpool
 from starlette.staticfiles import StaticFiles
 
+from ..detectors import DEFAULT_DETECTOR
 from ..settings import load_config, select_models
 from . import video as videos
 
@@ -114,6 +115,7 @@ class Studio:
 
     def analyze_video(self, path, detector):
         """Decode, optionally re-encode like the training data, and score one video."""
+        from ..clips import prepared
         from ..detectors import build_scorer, load_spec
         from ..runtime import resolve_device
 
@@ -132,13 +134,7 @@ class Studio:
                 if detector not in self.scorers:
                     self.scorers[detector] = build_scorer(spec, base, device)
                 scorer = self.scorers[detector]
-                source = path
-                with tempfile.TemporaryDirectory(prefix="studio-video-") as work:
-                    if spec.normalize_clips:
-                        from ..clips import normalize
-
-                        source = Path(work) / "normalized.mp4"
-                        normalize(path, source)
+                with prepared(path, spec.normalize_clips) as source:
                     return videos.analyze_clip(source, spec, scorer, info, device)
             except HTTPException:
                 raise
@@ -241,7 +237,7 @@ def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
             listed.append(videos.detector_info(spec))
         return {
             "detectors": listed,
-            "default": "clip-probe-mixed",
+            "default": DEFAULT_DETECTOR,
             "max_video_bytes": videos.MAX_VIDEO_BYTES,
             "max_video_seconds": videos.MAX_VIDEO_SECONDS,
         }
@@ -251,7 +247,7 @@ def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
         from ..detectors import builtin_detectors
 
         names = builtin_detectors()
-        detector = request.query_params.get("detector", "clip-probe-mixed")
+        detector = request.query_params.get("detector", DEFAULT_DETECTOR)
         if detector not in names:
             raise HTTPException(
                 400, f"Unknown detector. Choose from: {', '.join(names)}."

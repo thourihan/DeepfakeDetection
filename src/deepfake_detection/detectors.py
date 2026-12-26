@@ -16,9 +16,10 @@ from pathlib import Path
 
 import numpy as np
 
-from .video import AGGREGATORS
+from .video import AGGREGATORS, best_cutoff
 
 KINDS = ("frozen-head",)
+DEFAULT_DETECTOR = "clip-probe-mixed"
 SPEC_FILE = "detector.json"
 HEAD_FILE = "head.npz"
 
@@ -278,12 +279,7 @@ def train_frozen_head(
         if best is None or auc > best[0]:
             best = (auc, c, head, video_p)
     auc, c, head, video_p = best
-    cutoffs = np.linspace(0.05, 0.95, 91)
-    balanced = [
-        0.5 * ((video_p[val_y == 0] < t).mean() + (video_p[val_y == 1] >= t).mean())
-        for t in cutoffs
-    ]
-    threshold = round(float(cutoffs[int(np.argmax(balanced))]), 2)
+    threshold = round(best_cutoff(val_y, video_p, 0.05, 0.95, 91), 2)
     generators = sorted({r["generator"] for r in train_rows if r["label"] == "fake"})
     spec = DetectorSpec(
         name=name or f"{backbone.split('.')[0]}-probe",

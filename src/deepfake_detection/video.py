@@ -111,6 +111,24 @@ AGGREGATORS: dict[str, Callable[[np.ndarray], float]] = {
 }
 
 
+def balanced_accuracy(labels, scores, cutoff: float) -> float:
+    labels, scores = np.asarray(labels), np.asarray(scores)
+    return float(
+        0.5
+        * (
+            (scores[labels == 0] < cutoff).mean()
+            + (scores[labels == 1] >= cutoff).mean()
+        )
+    )
+
+
+def best_cutoff(labels, scores, low: float, high: float, points: int) -> float:
+    """Cutoff on an even grid with the best balanced accuracy (the first one on ties)."""
+    cutoffs = np.linspace(low, high, points)
+    values = [balanced_accuracy(labels, scores, t) for t in cutoffs]
+    return float(cutoffs[int(np.argmax(values))])
+
+
 def aggregate(scores: Sequence[float], rule: str = "mean") -> float:
     """Combine per-frame P(fake) into one video-level P(fake)."""
     if rule not in AGGREGATORS:

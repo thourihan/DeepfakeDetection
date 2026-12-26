@@ -7,15 +7,26 @@ resampled to FPS, and encoded with the same MPEG-4 settings.
 
 from __future__ import annotations
 
+import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 import av
 
 SIZE = 256
 FPS = 8
-# The encoder ignores a "qscale" option, so none is set; the recipe record keeps the old
-# key only so existing prepared datasets still match.
-QSCALE = 6
+
+
+@contextmanager
+def prepared(source: Path, normalize_clips: bool):
+    """Yield the clip to score: re-encoded through the training chain if the detector needs it."""
+    if not normalize_clips:
+        yield source
+        return
+    with tempfile.TemporaryDirectory(prefix="clip-") as work:
+        target = Path(work) / "normalized.mp4"
+        normalize(source, target)
+        yield target
 
 
 def normalize(source: Path, target: Path) -> int:

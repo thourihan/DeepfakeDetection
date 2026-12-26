@@ -13,7 +13,18 @@ def _selection(parser):
     parser.add_argument("--models", nargs="+")
 
 
+def _frames_dir(args) -> Path:
+    """The prepared frames to train or benchmark on; prepares the default set if none is given."""
+    if args.frames is not None:
+        return args.frames
+    from .video_dataset import prepare_genvidbench
+
+    return Path(prepare_genvidbench(args.data_root, "diverse-normalized").data.root)
+
+
 def main(argv: list[str] | None = None) -> None:
+    from .detectors import DEFAULT_DETECTOR
+
     parser = argparse.ArgumentParser(
         prog="deepfake-detection",
         description="Deepfake image inference and Grad-CAM, with evaluation and training support",
@@ -32,7 +43,7 @@ def main(argv: list[str] | None = None) -> None:
     clip.add_argument("video", type=Path)
     clip.add_argument(
         "--detector",
-        default="clip-probe-mixed",
+        default=DEFAULT_DETECTOR,
         help="Built-in name or a detector directory (detector.json + head.npz)",
     )
     clip.add_argument("--frames", type=int, help="Default: the detector's own setting")
@@ -70,7 +81,7 @@ def main(argv: list[str] | None = None) -> None:
     bench.add_argument(
         "--detector",
         nargs="+",
-        default=["clip-probe-mixed"],
+        default=[DEFAULT_DETECTOR],
         help="Built-in names or detector directories",
     )
     bench.add_argument("--frames", type=Path, help="Prepared frames (default: prepare)")
@@ -162,15 +173,9 @@ def main(argv: list[str] | None = None) -> None:
             spec, base = load_spec(args.detector)
         except ValueError as error:
             parser.error(str(error))
-        import tempfile
+        from .clips import prepared
 
-        with tempfile.TemporaryDirectory(prefix="predict-video-") as work:
-            video = args.video
-            if spec.normalize_clips:
-                from .clips import normalize
-
-                video = Path(work) / "normalized.mp4"
-                normalize(args.video, video)
+        with prepared(args.video, spec.normalize_clips) as video:
             verdict = predict_video(
                 video,
                 build_scorer(spec, base, str(resolve_device(args.device))),
@@ -187,13 +192,7 @@ def main(argv: list[str] | None = None) -> None:
         from .detectors import train_frozen_head
         from .runtime import resolve_device
 
-        frames = args.frames
-        if frames is None:
-            from .video_dataset import prepare_genvidbench
-
-            frames = Path(
-                prepare_genvidbench(args.data_root, "diverse-normalized").data.root
-            )
+        frames = _frames_dir(args)
         spec = train_frozen_head(
             frames,
             args.output,
@@ -218,13 +217,7 @@ def main(argv: list[str] | None = None) -> None:
         from .benchmark import benchmark_detector, format_table
         from .runtime import resolve_device
 
-        frames = args.frames
-        if frames is None:
-            from .video_dataset import prepare_genvidbench
-
-            frames = Path(
-                prepare_genvidbench(args.data_root, "diverse-normalized").data.root
-            )
+        frames = _frames_dir(args)
         device = str(resolve_device(args.device))
         reports = []
         for reference in args.detector:
@@ -306,7 +299,7 @@ def main(argv: list[str] | None = None) -> None:
             elif profile in {"large", "multigen"}:
                 from .video_dataset import large_variant
 
-                cfg = large_variant(cfg, args.recipe)
+                cfg = large_variant(cfg)
             if args.architecture or args.normalized_clips:
                 model = next(iter(cfg.models.values()))
                 if args.architecture:

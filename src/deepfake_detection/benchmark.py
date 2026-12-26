@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image
 
 from .detectors import build_scorer, load_spec
-from .video import aggregate
+from .video import aggregate, balanced_accuracy, best_cutoff
 
 
 def auc_with_interval(labels, scores, resamples=400, seed=0):
@@ -36,22 +36,9 @@ def auc_with_interval(labels, scores, resamples=400, seed=0):
     return point, [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))]
 
 
-def balanced_accuracy(labels, scores, cutoff):
-    labels, scores = np.asarray(labels), np.asarray(scores)
-    return float(
-        0.5
-        * (
-            (scores[labels == 0] < cutoff).mean()
-            + (scores[labels == 1] >= cutoff).mean()
-        )
-    )
-
-
 def choose_cutoff(labels, scores):
     """Cutoff with the best balanced accuracy on the given (validation) videos."""
-    cutoffs = np.linspace(0.02, 0.98, 97)
-    values = [balanced_accuracy(labels, scores, t) for t in cutoffs]
-    return float(cutoffs[int(np.argmax(values))])
+    return best_cutoff(labels, scores, 0.02, 0.98, 97)
 
 
 def benchmark_detector(
