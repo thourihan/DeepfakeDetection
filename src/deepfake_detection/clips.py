@@ -29,8 +29,19 @@ def normalize(source: Path, target: Path) -> int:
             out.width = out.height = SIZE
             out.pix_fmt = "yuv420p"
             out.codec_context.options = {"g": str(FPS)}
+            step = 1.0 / FPS
             next_time = 0.0
             start = None
+            previous = None
+
+            def emit(image):
+                nonlocal written
+                new = av.VideoFrame.from_image(image).reformat(format="yuv420p")
+                new.pts = written
+                for packet in out.encode(new):
+                    writer.mux(packet)
+                written += 1
+
             for frame in reader.decode(stream):
                 if frame.pts is None:
                     continue
@@ -38,18 +49,18 @@ def normalize(source: Path, target: Path) -> int:
                 if start is None:
                     start = now  # clips may start at a non-zero timestamp
                 now -= start
+                # Slots the source skipped (it runs below FPS) repeat the last frame.
+                while previous is not None and next_time + 1e-6 < now:
+                    emit(previous)
+                    next_time += step
                 if now + 1e-6 < next_time:
                     continue  # drop frames to reach the target rate
-                next_time += 1.0 / FPS
                 side = min(frame.width, frame.height)
                 left, top = (frame.width - side) // 2, (frame.height - side) // 2
                 image = frame.to_image().crop((left, top, left + side, top + side))
-                image = image.resize((SIZE, SIZE), resample=3)  # bicubic
-                new = av.VideoFrame.from_image(image).reformat(format="yuv420p")
-                new.pts = written
-                for packet in out.encode(new):
-                    writer.mux(packet)
-                written += 1
+                previous = image.resize((SIZE, SIZE), resample=3)  # bicubic
+                emit(previous)
+                next_time += step
             for packet in out.encode():
                 writer.mux(packet)
     return written

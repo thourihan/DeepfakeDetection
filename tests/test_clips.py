@@ -49,3 +49,9 @@ def test_inventory_lists_rar_with_unrar_only(tmp_path, monkeypatch):
     )
     assert video_dataset._inventory(tmp_path / "x.rar") == {"a.mp4": "clips/a.mp4"}
     assert seen == ["unrar"]
+
+
+def test_normalize_repeats_frames_for_clips_below_the_target_rate(tmp_path):
+    _write(tmp_path / "slow.mp4", seconds=2, rate=4)
+    count = clips.normalize(tmp_path / "slow.mp4", tmp_path / "out.mp4")
+    assert abs(count - 2 * clips.FPS) <= 2
