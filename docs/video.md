@@ -23,8 +23,8 @@ how to combine them, cutoff). Pass a built-in name or the path to a detector dir
 | `imager-1-pro` | Third-party ConvNeXt-Base weights (Apache-2.0) from [Imagers/imager-1-pro](https://huggingface.co/Imagers/imager-1-pro), pinned to one revision and checked by size and SHA-256 before loading. Not trained or modified here. |
 
 A detector directory holds `detector.json` (backbone, normalization, cutoff, frames,
-aggregation, whether to re-encode the clip) and `head.npz` (plain arrays, no pickle). Regenerate the
-built-in one with `scripts/export_frozen_head_detector.py`.
+aggregation, whether to re-encode the clip) and `head.npz` (plain arrays, no pickle). The built-in one
+is regenerated with `train-detector` (see below).
 
 ## Train your own detector
 
@@ -77,12 +77,12 @@ Measured on a small GenVidBench subset (a few hundred clips per test set):
   fakes. On pika it catches only about 65%. At 144p and 80 kbit/s it catches 73%. Scores are not calibrated to every kind of video; unusually compressed, tiny
   or very short clips are less reliable.
 
-Inference-time choices (script `scripts/inference_variants.py`): averaging 5 crops per frame gave a small
+Inference-time choices, tested on 600 held-out clips: averaging 5 crops per frame gave a small
 gain (+0.006 AUC, interval +0.003 to +0.010). Median, 4 frames, 16 frames, flipping and other ways of
 combining frames made no clear difference, and averaging with Imager-1-Pro made results worse. The
 default stays as it is.
 
-Results are in the issue tracker (milestone v0.5.0) and the scripts that produce them are in `scripts/`.
+The full tables are in the issue tracker (milestone v0.5.0). The one-off scripts that produced them are not kept in the repository.
 
 ## Options
 

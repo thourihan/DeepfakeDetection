@@ -36,7 +36,6 @@ deepfake-detection = "deepfake_detection.cli:main"
 [project.optional-dependencies]
 models = ["efficientnet_pytorch==0.7.1", "fastervit==1.0.0"]
 train = ["rich==14.2.0"]
-research = ["transformers>=4.57.6,<5"]  # scripts/ comparisons with public detectors
 ui = ["fastapi==0.119.0", "uvicorn==0.37.0"]
 test = ["pytest>=8,<10", "ruff==0.14.1", "httpx==0.28.1"]
 
