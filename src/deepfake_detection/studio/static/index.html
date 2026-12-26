@@ -8,6 +8,7 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/styles.css">
   <script type="module" src="/app.js"></script>
+  <script type="module" src="/video.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -15,6 +16,11 @@
     <span class="local-badge"><span aria-hidden="true"></span>Local workspace</span>
   </header>
   <main>
+    <div class="mode-tabs" role="tablist" aria-label="Analysis type">
+      <button id="tab-image" class="mode-tab" role="tab" type="button" aria-selected="true" aria-controls="image-mode">Image</button>
+      <button id="tab-video" class="mode-tab" role="tab" type="button" aria-selected="false" aria-controls="video-mode">Video</button>
+    </div>
+    <div id="image-mode" role="tabpanel" aria-labelledby="tab-image">
     <section class="intro" aria-labelledby="page-title">
       <h1 id="page-title">Image analysis</h1>
       <p>Compare model predictions with Grad-CAM.</p>
@@ -53,6 +59,67 @@
       <div id="result-cards" class="result-grid"></div>
       <p class="result-note">Heatmaps show each model’s input crop.</p>
     </section>
+    </div>
+    <div id="video-mode" role="tabpanel" aria-labelledby="tab-video" hidden>
+      <section class="intro" aria-labelledby="video-title">
+        <h1 id="video-title">Video analysis</h1>
+        <p>Upload a video to see whether the model thinks it is a deepfake, and how sure it is.</p>
+      </section>
+      <div class="workspace video-workspace">
+        <section class="image-panel" aria-labelledby="v-clip-title">
+          <div class="panel-heading"><h2 id="v-clip-title">Your video</h2><button id="v-replace" class="text-button" type="button" hidden>Change video</button></div>
+          <div id="v-drop-zone" class="drop-zone">
+            <div id="v-empty">
+              <div class="upload-art" aria-hidden="true"><svg viewBox="0 0 80 80" width="80" height="80"><rect x="9" y="13" width="62" height="54" rx="12" fill="#e8f0fe"/><path d="M34 29 53 40 34 51Z" fill="#6995df"/></svg></div>
+              <h3>Add a video</h3>
+              <p>Drop it here, or choose one from your device.</p>
+              <button id="v-choose" class="primary-button" type="button">Choose video</button>
+              <p id="v-hint" class="file-hint">MP4, MOV or WebM</p>
+            </div>
+            <video id="v-preview" controls muted playsinline preload="metadata" hidden></video>
+          </div>
+          <div class="image-footer"><span id="v-filename">No video selected</span><span id="v-filesize"></span></div>
+          <input id="v-file" type="file" accept="video/mp4,video/quicktime,video/webm" hidden>
+        </section>
+        <aside class="controls" aria-labelledby="v-setup-title">
+          <div class="panel-heading"><h2 id="v-setup-title">Analysis setup</h2></div>
+          <fieldset id="v-detector-controls" disabled>
+            <legend>Detector</legend>
+            <p class="control-hint">Each detector has its own strengths and limits.</p>
+            <div id="v-detectors"><p class="muted">Loading detectors…</p></div>
+          </fieldset>
+          <p class="analysis-note">Analysis runs on this computer. The first run can take longer while the detector loads.</p>
+          <button id="v-analyze" class="primary-button analyze-button" type="button" disabled>Analyze video</button>
+          <p id="v-status" class="status-line" role="status" aria-live="polite">Choose a video to get started.</p>
+          <p id="v-error" class="error-line" role="alert" hidden></p>
+        </aside>
+      </div>
+      <section id="v-results" aria-labelledby="v-results-title" hidden>
+        <div class="results-heading"><div><h2 id="v-results-title">Result</h2><p id="v-device" class="muted"></p></div><div class="downloads"><a id="v-download-json" class="text-button">JSON</a></div></div>
+        <article class="result-card verdict-card">
+          <div class="verdict-main">
+            <p id="v-verdict" class="verdict"></p>
+            <p id="v-confidence" class="verdict-detail"></p>
+          </div>
+          <div class="gauge" aria-hidden="true"><div id="v-gauge-fill" class="gauge-fill"></div><div id="v-gauge-cutoff" class="gauge-cutoff"></div></div>
+          <p id="v-score-detail" class="muted verdict-score"></p>
+          <ul id="v-warnings" class="notes warnings" hidden></ul>
+        </article>
+        <h3 class="section-title">Frame by frame</h3>
+        <p class="muted">Each frame is scored on its own; the verdict combines them. The line marks the cutoff, and the numbered frames scored highest.</p>
+        <ol id="v-timeline" class="timeline"></ol>
+        <article class="result-card detector-card">
+          <div class="panel-heading"><h3 id="v-detector-name"></h3><span id="v-detector-kind" class="result-label"></span></div>
+          <div class="detector-body">
+            <p id="v-detector-notes" class="muted"></p>
+            <h4>Known limits</h4>
+            <ul id="v-detector-limits" class="notes"></ul>
+            <p id="v-detector-license" class="muted"></p>
+          </div>
+        </article>
+        <p class="result-note">This is a statistical estimate, not proof. A “real” label does not mean a video is authentic.</p>
+      </section>
+    </div>
   </main>
   <template id="result-template">
     <article class="result-card"><div class="panel-heading"><h3 class="model-name"></h3><span class="result-label"></span></div><img class="overlay" alt=""><div class="score-list"></div></article>

@@ -52,6 +52,7 @@ deepfake-detection ui --download-weights
 Supports EfficientFormerV2-S1, EfficientNet-B3 and FasterViT-2-224.
 The CLI and browser UI share the same inference service.
 Open **http://127.0.0.1:8765** after launching the UI.
+The **Video** tab takes an MP4, shows a verdict with its confidence and a frame-by-frame timeline.
 
 ## Use it in Python
 
