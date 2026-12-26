@@ -12,9 +12,9 @@ Settings (applied to the original clip, H.264):
   tiny     at most 144 px tall, 80 kbit/s, 8 fps
   twice    hd-mid, then hd-mid again (re-upload)
 
-Detectors: CLIP probe trained on the 3-generator mix (C=0.1) and Imager-1-Pro (its own
+Detectors: the packaged CLIP probe (`clip-probe-mixed`) and Imager-1-Pro (its own
 cutoff 0.64). Per setting: video AUC per generator, and at each detector's fixed cutoff the
-share of real clips flagged fake and of fake clips caught. The probe's cutoff is 0.5.
+share of real clips flagged fake and of fake clips caught. The probe is the packaged `clip-probe-mixed` detector and uses its own cutoff.
 """
 
 from __future__ import annotations
@@ -36,6 +36,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import eval_pretrained_detectors as ev  # noqa: E402
 import generator_diversity_experiment as gd  # noqa: E402
 
+from deepfake_detection import detectors  # noqa: E402
 from deepfake_detection import video_dataset as vd  # noqa: E402
 from deepfake_detection.clips import normalize  # noqa: E402
 
@@ -167,12 +168,14 @@ def main():
                     print("unusable", setting, video, error, flush=True)
         print("frames done", setting, flush=True)
     # detectors
-    fb = np.load(args.output.parent / "generator-diversity" / "features-clip.npz")["b"]
-    owner = gd.frame_table(rows_b)[1]
-    mask = np.array([r["split"] == "train" for r in rows_b])
-    keep = mask[owner]
-    y = np.array([int(r["label"] == "fake") for r in rows_b])[owner][keep]
-    probe = gd.fit(fb[keep], y, 0.1, args.device)
+    spec, base = detectors.load_spec("clip-probe-mixed")
+    arrays = np.load(base / spec.head, allow_pickle=False)
+    mean, std, weight, bias = (arrays[k] for k in ("mean", "std", "weight", "bias"))
+
+    def probe(features):
+        z = (features - mean) / std
+        return 1 / (1 + np.exp(-(z @ weight + bias)))
+
     clip_fn, clip_stats = gd.backbone("clip", args.device)
     imager_fn, imager_stats = ev.imager_pro(args.device)
     results = {"design": __doc__, "n_videos": len(chosen), "settings": {}}
@@ -195,7 +198,7 @@ def main():
                 len(rows),
             ),
         }
-        cutoff = {"clip-probe": 0.5, "imager-1-pro": 0.64}
+        cutoff = {"clip-probe": spec.threshold, "imager-1-pro": 0.64}
         results["settings"][setting] = {}
         for detector, s in scores.items():
             label = np.array([int(r["label"] == "fake") for r in rows])

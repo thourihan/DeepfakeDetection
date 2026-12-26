@@ -26,9 +26,44 @@ A detector directory holds `detector.json` (backbone, normalization, cutoff, fra
 aggregation, whether to re-encode the clip) and `head.npz` (plain arrays, no pickle). Regenerate the
 built-in one with `scripts/export_frozen_head_detector.py`.
 
+## Train your own detector
+
+`train-detector` fits a logistic-regression head on a frozen backbone using prepared
+GenVidBench frames (see [fast training](fast-training.md)). It reads only the train and
+validation splits and picks the regularization strength and the cutoff on validation data;
+the test split is never opened.
+
+```bash
+deepfake-detection train-detector --data-root data --output my-detector \
+  --name my-detector --hold-out t2vz --hold-out vc2
+deepfake-detection predict-video clip.mp4 --detector my-detector
+```
+
+`--hold-out GENERATOR` (repeatable) keeps that generator's fakes out of both training and
+validation. `--backbone` takes any timm model name; normalization comes from the model.
+`--limit TEXT` records a known weakness, and the studio shows it next to the verdict.
+The built-in detector was produced with:
+
+```bash
+deepfake-detection train-detector --data-root data --name clip-probe-mixed \
+  --output src/deepfake_detection/detector_data/clip-probe-mixed
+```
+
+## Compare detectors
+
+```bash
+deepfake-detection benchmark-video --detector clip-probe-mixed imager-1-pro --output report.json
+```
+
+Every detector is scored on the same prepared, re-encoded frames. For each generator the
+table gives video-level AUC with a 95% bootstrap interval, accuracy at a cutoff chosen on
+validation only and at the detector's own cutoff, whether that generator was in the
+detector's training data, and milliseconds per frame. Detectors that did not record their
+training data show "unknown". Only held-out generators say anything about generalization.
+
 ## What the numbers do and do not show
 
-Measured on a small GenVidBench subset (200 real and 200 fake videos per test set):
+Measured on a small GenVidBench subset (a few hundred clips per test set):
 
 - Real and fake clips in the dataset differ in codec, resolution and frame rate, which gives detectors
   a shortcut. Imager-1-Pro scored 0.94 AUC on one generator before every clip was re-encoded the same way
@@ -36,9 +71,16 @@ Measured on a small GenVidBench subset (200 real and 200 fake videos per test se
 - Training on fakes from more generators helped on a generator the model had not seen. For the CLIP
   probe, pika (never trained on) went from 0.84 AUC with one training generator to 0.88 with three.
   Which generator you train on matters more than how many.
-- At the default cutoff the CLIP probe flags about 7% of real test clips as fake and catches about 82% of
-  fakes (pika alone is lower). Scores are not calibrated to every kind of video; unusually compressed, tiny
+- The shipped detector scores 0.92 AUC on pika, which it never saw (0.97 to 0.98 on the generators it
+  trained on). Imager-1-Pro scores 0.58 to 0.72 on the same re-encoded clips.
+- At the default cutoff the CLIP probe flags about 6% of real test clips as fake and catches about 85% of
+  fakes. On pika it catches only about 65%. At 144p and 80 kbit/s it catches 73%. Scores are not calibrated to every kind of video; unusually compressed, tiny
   or very short clips are less reliable.
+
+Inference-time choices (script `scripts/inference_variants.py`): averaging 5 crops per frame gave a small
+gain (+0.006 AUC, interval +0.003 to +0.010). Median, 4 frames, 16 frames, flipping and other ways of
+combining frames made no clear difference, and averaging with Imager-1-Pro made results worse. The
+default stays as it is.
 
 Results are in the issue tracker (milestone v0.5.0) and the scripts that produce them are in `scripts/`.
 
