@@ -70,12 +70,19 @@ Open **http://127.0.0.1:8765**. Choose an image and one or more configured model
 then download the comparison PNG or JSON scores. Install `.[models,ui]` for the
 additional released backends. No Node installation or frontend build is needed.
 
+The **Video** tab takes an MP4, MOV or WebM (up to 100 MB and 60 seconds), runs the
+selected [video detector](video.md) and shows a verdict with its confidence, the score
+for every sampled frame against the cutoff, the highest-scoring frames, the detector's
+known limits, and warnings for small, heavily compressed or borderline videos. Video
+analysis needs no model configuration; it uses the built-in detectors.
+
 The studio accepts JPEG/PNG/WebP images up to 10 MiB and 20 megapixels. Models load
 on their first analysis and remain cached. `--download-weights` permits missing
 release checkpoints to download on demand; without it, loading stays offline.
-Uploads and results are temporary in-memory data. Downloads go to the browser's
-chosen location; the studio does not write images or exports into the server's
-working directory. The image CLI still writes to `outputs/inference/` by default.
+Image uploads and results are temporary in-memory data. A video is written to a
+temporary file only while it is decoded and is deleted when the analysis ends.
+Downloads go to the browser's chosen location; the studio does not write images or
+exports into the server's working directory. The image CLI still writes to `outputs/inference/` by default.
 
 `--config PATH` selects model definitions, default selection and device. Paths in
 that file remain relative to the server's working directory. To bind another port
@@ -98,6 +105,12 @@ ports nor wildcard patterns. Use localhost or a trusted private network: this
 release includes no authentication. Stop the server with Ctrl+C.
 
 ## Datasets
+
+`train --recipe genvidbench-fast --data-root /absolute/path/to/data` prepares the
+downloaded small video subset, trains MobileNetV4's cached-feature classifier and
+reports held-out-generator video metrics. See [the recipe](fast-training.md) for
+the pinned download command, exact splits and outputs. `--recipe` and `--config`
+are alternative inputs; the other dataset commands below retain their behavior.
 
 Dataset commands accept `--config`, `--models` and `--device`. In a checkout,
 training defaults to `config/train.yaml` and evaluation to `config/inference.yaml`.

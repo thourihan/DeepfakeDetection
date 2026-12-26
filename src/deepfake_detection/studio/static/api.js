@@ -22,3 +22,16 @@ export function analyze(file, models) {
     body: file,
   }).then(responseJSON);
 }
+
+export function getDetectors() {
+  return fetch("/api/detectors").then(responseJSON);
+}
+
+export function analyzeVideo(file, detector) {
+  const query = new URLSearchParams({ detector });
+  return fetch(`/api/analyze-video?${query}`, {
+    method: "POST",
+    headers: { "Content-Type": file.type || "application/octet-stream", "X-Studio-Request": "1" },
+    body: file,
+  }).then(responseJSON);
+}

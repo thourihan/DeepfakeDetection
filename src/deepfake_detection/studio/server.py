@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import logging
+import tempfile
 import warnings
 from contextlib import asynccontextmanager
 from io import BytesIO
@@ -18,7 +19,9 @@ from PIL import Image
 from starlette.concurrency import run_in_threadpool
 from starlette.staticfiles import StaticFiles
 
+from ..detectors import DEFAULT_DETECTOR
 from ..settings import load_config, select_models
+from . import video as videos
 
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
 MAX_IMAGE_PIXELS = 20_000_000
@@ -40,6 +43,7 @@ class Studio:
         self.config = config
         self.download_missing = download_missing
         self.services = {}
+        self.scorers = {}
         self.lock = Lock()
 
     def analyze(self, content, models):
@@ -109,6 +113,40 @@ class Studio:
         finally:
             self.lock.release()
 
+    def analyze_video(self, path, detector):
+        """Decode, optionally re-encode like the training data, and score one video."""
+        from ..clips import prepared
+        from ..detectors import build_scorer, load_spec
+        from ..runtime import resolve_device
+
+        if not self.lock.acquire(blocking=False):
+            raise HTTPException(
+                409, "An analysis is running. Try again when it finishes."
+            )
+        try:
+            try:
+                info = videos.probe(path)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from error
+            try:
+                spec, base = load_spec(detector)
+                device = str(resolve_device(self.config.device))
+                if detector not in self.scorers:
+                    self.scorers[detector] = build_scorer(spec, base, device)
+                scorer = self.scorers[detector]
+                with prepared(path, spec.normalize_clips) as source:
+                    return videos.analyze_clip(source, spec, scorer, info, device)
+            except HTTPException:
+                raise
+            except Exception as error:
+                logger.exception("Studio video analysis failed for %s", detector)
+                raise HTTPException(
+                    503,
+                    f"Detector '{detector}' could not run on this video. Check the server log.",
+                ) from error
+        finally:
+            self.lock.release()
+
 
 def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
     """Build a studio app; model initialization waits until the first analysis."""
@@ -136,6 +174,7 @@ def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
             yield
         finally:
             studio.services.clear()
+            studio.scorers.clear()
 
     app = FastAPI(
         title="Deepfake Detection Studio",
@@ -170,7 +209,7 @@ def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
                 )
         response = await call_next(request)
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; img-src 'self' blob: data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+            "default-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
         )
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Referrer-Policy"] = "no-referrer"
@@ -187,6 +226,53 @@ def create_app(config_path=None, *, download_missing=False, allowed_hosts=()):
             "selection": studio.config.selection,
             "max_upload_bytes": MAX_UPLOAD_BYTES,
         }
+
+    @app.get("/api/detectors")
+    def detectors():
+        from ..detectors import builtin_detectors, load_spec
+
+        listed = []
+        for name in builtin_detectors():
+            spec, _ = load_spec(name)
+            listed.append(videos.detector_info(spec))
+        return {
+            "detectors": listed,
+            "default": DEFAULT_DETECTOR,
+            "max_video_bytes": videos.MAX_VIDEO_BYTES,
+            "max_video_seconds": videos.MAX_VIDEO_SECONDS,
+        }
+
+    @app.post("/api/analyze-video")
+    async def analyze_video(request: Request):
+        from ..detectors import builtin_detectors
+
+        names = builtin_detectors()
+        detector = request.query_params.get("detector", DEFAULT_DETECTOR)
+        if detector not in names:
+            raise HTTPException(
+                400, f"Unknown detector. Choose from: {', '.join(names)}."
+            )
+        content_type = request.headers.get("content-type", "").split(";")[0]
+        if content_type not in {
+            "video/mp4",
+            "video/quicktime",
+            "video/webm",
+            "application/octet-stream",
+        }:
+            raise HTTPException(415, "Upload an MP4, MOV or WebM video.")
+        with tempfile.TemporaryDirectory(prefix="studio-upload-") as work:
+            path = Path(work) / "upload.mp4"
+            size = 0
+            with path.open("wb") as output:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > videos.MAX_VIDEO_BYTES:
+                        raise HTTPException(
+                            413,
+                            f"The video must be {videos.MAX_VIDEO_BYTES // 2**20} MB or smaller.",
+                        )
+                    output.write(chunk)
+            return await run_in_threadpool(studio.analyze_video, path, detector)
 
     @app.post("/api/analyze")
     async def analyze(request: Request):

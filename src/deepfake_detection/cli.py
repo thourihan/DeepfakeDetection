@@ -13,7 +13,18 @@ def _selection(parser):
     parser.add_argument("--models", nargs="+")
 
 
+def _frames_dir(args) -> Path:
+    """The prepared frames to train or benchmark on; prepares the default set if none is given."""
+    if args.frames is not None:
+        return args.frames
+    from .video_dataset import prepare_genvidbench
+
+    return Path(prepare_genvidbench(args.data_root, "diverse-normalized").data.root)
+
+
 def main(argv: list[str] | None = None) -> None:
+    from .detectors import DEFAULT_DETECTOR
+
     parser = argparse.ArgumentParser(
         prog="deepfake-detection",
         description="Deepfake image inference and Grad-CAM, with evaluation and training support",
@@ -26,6 +37,57 @@ def main(argv: list[str] | None = None) -> None:
     predict.add_argument("--no-cam", action="store_true")
     predict.add_argument("--download-weights", action="store_true")
     predict.add_argument("--output-dir", type=Path, default=Path("outputs/inference"))
+    clip = commands.add_parser(
+        "predict-video", help="Score a video with a trained detector"
+    )
+    clip.add_argument("video", type=Path)
+    clip.add_argument(
+        "--detector",
+        default=DEFAULT_DETECTOR,
+        help="Built-in name or a detector directory (detector.json + head.npz)",
+    )
+    clip.add_argument("--frames", type=int, help="Default: the detector's own setting")
+    clip.add_argument("--aggregation", help="Default: the detector's own setting")
+    clip.add_argument(
+        "--threshold", type=float, help="Default: the detector's own cutoff"
+    )
+    clip.add_argument("--device", default="cuda")
+    detector = commands.add_parser(
+        "train-detector",
+        help="Fit a frozen-backbone video detector from prepared GenVidBench frames",
+    )
+    detector.add_argument(
+        "--frames", type=Path, help="Prepared frames directory (default: prepare it)"
+    )
+    detector.add_argument(
+        "--data-root", type=Path, default=Path("data"), help="Used to prepare frames"
+    )
+    detector.add_argument("--output", type=Path, required=True)
+    detector.add_argument("--name")
+    detector.add_argument("--backbone", default="vit_base_patch16_clip_224.openai")
+    detector.add_argument("--limit", action="append", default=[], help="Known weakness")
+    detector.add_argument("--license", default="", help="License note for the detector")
+    detector.add_argument(
+        "--hold-out",
+        action="append",
+        default=[],
+        help="Leave this generator out of training and validation; repeat for several",
+    )
+    detector.add_argument("--device", default="cuda")
+    bench = commands.add_parser(
+        "benchmark-video",
+        help="Score video detectors on the same prepared frames, per generator",
+    )
+    bench.add_argument(
+        "--detector",
+        nargs="+",
+        default=[DEFAULT_DETECTOR],
+        help="Built-in names or detector directories",
+    )
+    bench.add_argument("--frames", type=Path, help="Prepared frames (default: prepare)")
+    bench.add_argument("--data-root", type=Path, default=Path("data"))
+    bench.add_argument("--device", default="cuda")
+    bench.add_argument("--output", type=Path, help="Also write the full report as JSON")
     evaluate = commands.add_parser("evaluate", help="Evaluate a labeled dataset")
     _selection(evaluate)
     evaluate.add_argument("--device")
@@ -33,6 +95,32 @@ def main(argv: list[str] | None = None) -> None:
     train = commands.add_parser("train", help="Train or explicitly resume detectors")
     _selection(train)
     train.add_argument("--device")
+    train.add_argument(
+        "--recipe",
+        choices=[
+            "genvidbench-fast",
+            "genvidbench-finetune",
+            "genvidbench-large",
+            "genvidbench-multigen",
+            "genvidbench-diverse",
+        ],
+        help="Prepare the pinned small video subset and train a cached-feature baseline",
+    )
+    train.add_argument(
+        "--normalized-clips",
+        action="store_true",
+        help="--recipe genvidbench-fast/-finetune: use frames from clips re-encoded through one fixed chain",
+    )
+    train.add_argument(
+        "--architecture",
+        help="--recipe only: override the recipe's architecture (for example timm:efficientnet_b3)",
+    )
+    train.add_argument(
+        "--data-root",
+        type=Path,
+        default=None,
+        help="Dataset download/preparation root for --recipe",
+    )
     train.add_argument(
         "--resume",
         type=Path,
@@ -74,6 +162,73 @@ def main(argv: list[str] | None = None) -> None:
             port=args.port,
             allowed_hosts=args.allowed_host,
         )
+    elif args.command == "predict-video":
+        from dataclasses import asdict
+
+        from .detectors import build_scorer, load_spec
+        from .runtime import resolve_device
+        from .video import predict_video
+
+        try:
+            spec, base = load_spec(args.detector)
+        except ValueError as error:
+            parser.error(str(error))
+        from .clips import prepared
+
+        with prepared(args.video, spec.normalize_clips) as video:
+            verdict = predict_video(
+                video,
+                build_scorer(spec, base, str(resolve_device(args.device))),
+                count=args.frames or spec.frames,
+                rule=args.aggregation or spec.aggregation,
+                threshold=spec.threshold if args.threshold is None else args.threshold,
+            )
+        print(
+            json.dumps(
+                {**asdict(verdict), "detector": spec.name, "license": spec.license}
+            )
+        )
+    elif args.command == "train-detector":
+        from .detectors import train_frozen_head
+        from .runtime import resolve_device
+
+        frames = _frames_dir(args)
+        spec = train_frozen_head(
+            frames,
+            args.output,
+            backbone=args.backbone,
+            name=args.name,
+            device=str(resolve_device(args.device)),
+            limits=tuple(args.limit),
+            hold_out=tuple(args.hold_out),
+            license=args.license,
+        )
+        print(
+            json.dumps(
+                {
+                    "detector": spec.name,
+                    "output": str(args.output),
+                    "cutoff": spec.threshold,
+                    **spec.trained_on,
+                }
+            )
+        )
+    elif args.command == "benchmark-video":
+        from .benchmark import benchmark_detector, format_table
+        from .runtime import resolve_device
+
+        frames = _frames_dir(args)
+        device = str(resolve_device(args.device))
+        reports = []
+        for reference in args.detector:
+            try:
+                reports.append(benchmark_detector(reference, frames, device))
+            except ValueError as error:
+                parser.error(str(error))
+        print(format_table(reports))
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(reports, indent=2))
     elif args.command == "predict":
         from . import InferenceService
         from .visualization import save_result
@@ -106,14 +261,55 @@ def main(argv: list[str] | None = None) -> None:
         from .runtime import RunContext, resolve_device
         from .settings import DatasetSettings, TrainingConfig, load_config
 
+        recipe = args.command == "train" and args.recipe is not None
+        if args.command == "train" and args.data_root is not None and not recipe:
+            parser.error("--data-root is only used with --recipe")
+        if recipe and args.config is not None:
+            parser.error("Use --recipe or --config, not both")
         path = args.config or Path(
             "config/train.yaml" if args.command == "train" else "config/inference.yaml"
         )
-        if not path.is_file() and args.config is None:
+        if not recipe and not path.is_file() and args.config is None:
             parser.error(
                 f"{args.command} needs --config PATH outside the checkout (a dataset configuration)"
             )
-        cfg = load_config(path)
+        if recipe:
+            from .video_dataset import prepare_genvidbench
+
+            profile = {
+                "genvidbench-large": "large",
+                "genvidbench-multigen": "multigen",
+                "genvidbench-diverse": "diverse-normalized",
+            }.get(args.recipe, "fast")
+            if args.normalized_clips:
+                if profile != "fast":
+                    parser.error(
+                        "--normalized-clips supports genvidbench-fast and genvidbench-finetune"
+                    )
+                profile = "fast-normalized"
+            cfg = prepare_genvidbench(args.data_root or Path("data"), profile=profile)
+            if args.recipe in {"genvidbench-finetune", "genvidbench-diverse"}:
+                from .video_dataset import finetune_variant
+
+                cfg = finetune_variant(cfg)
+                if profile == "diverse-normalized":
+                    next(iter(cfg.models.values())).output_dir = Path(
+                        "runs/genvidbench-finetune-diverse"
+                    )
+            elif profile in {"large", "multigen"}:
+                from .video_dataset import large_variant
+
+                cfg = large_variant(cfg)
+            if args.architecture or args.normalized_clips:
+                model = next(iter(cfg.models.values()))
+                if args.architecture:
+                    model.architecture = args.architecture
+                suffix = ("-norm" if args.normalized_clips else "") + (
+                    "-" + args.architecture.split(":")[-1] if args.architecture else ""
+                )
+                model.output_dir = Path(str(model.output_dir) + suffix)
+        else:
+            cfg = load_config(path)
         if not isinstance(cfg, DatasetSettings) or not cfg.data.root.strip():
             raise ValueError("Training/evaluation requires an explicit dataset root")
         selected = cfg.selected(args.models)
@@ -153,3 +349,7 @@ def main(argv: list[str] | None = None) -> None:
             print(
                 f"Saved metrics: {context.logs_dir / 'metrics.json'}", file=sys.stderr
             )
+            if recipe:
+                from .video_reporting import report_genvidbench
+
+                report_genvidbench(context, cfg.data, settings)
