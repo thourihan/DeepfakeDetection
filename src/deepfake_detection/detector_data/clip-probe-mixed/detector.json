@@ -5,24 +5,31 @@
   "frames": 8,
   "aggregation": "mean",
   "normalize_clips": true,
-  "license": "head: this repository's license; backbone: OpenAI CLIP weights via timm",
-  "notes": "Logistic-regression head on frozen CLIP ViT-B/16 features, trained on re-encoded GenVidBench frames: 1000 real + 1000 fake (ms/t2vz/vc2). C=0.003 and the cutoff were chosen on validation data only.",
+  "license": "Head: this repository's license. Backbone: OpenAI CLIP ViT-B/16 weights (MIT license), loaded through timm.",
+  "notes": "Logistic-regression head on frozen vit_base_patch16_clip_224.openai features; C=0.003 and the cutoff were chosen on validation data only.",
+  "limits": [
+    "Trained on re-encoded clips from three generators; clips are re-encoded the same way before scoring.",
+    "On a generator it never saw (pika) AUC is about 0.92, but about 1 in 3 of its fakes is missed at the default cutoff. Seen generators are caught 85-97% of the time.",
+    "Very small or heavily compressed uploads (about 144p, 80 kbit/s) catch fewer fakes: 73% against 85% for clean clips.",
+    "Tested on short clips (2-8 s) from one dataset; real phone or social-media footage was not tested."
+  ],
   "external": null,
   "backbone": "vit_base_patch16_clip_224.openai",
   "mean": [
-    0.4815,
-    0.4578,
-    0.4082
+    0.48145466,
+    0.4578275,
+    0.40821073
   ],
   "std": [
-    0.2686,
-    0.2613,
-    0.2758
+    0.26862954,
+    0.26130258,
+    0.27577711
   ],
   "image_size": 224,
   "head": "head.npz",
   "trained_on": {
-    "dataset": "GenVidBench Pair1, frames-v4-diverse-norm",
+    "dataset": "jian-0/GenVidBench @ 701cafb6f9",
+    "frames_dir": "frames-v4-diverse-norm",
     "fake_generators": [
       "ms",
       "t2vz",

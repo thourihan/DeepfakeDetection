@@ -46,6 +46,42 @@ def main(argv: list[str] | None = None) -> None:
         "--threshold", type=float, help="Default: the detector's own cutoff"
     )
     clip.add_argument("--device", default="cuda")
+    detector = commands.add_parser(
+        "train-detector",
+        help="Fit a frozen-backbone video detector from prepared GenVidBench frames",
+    )
+    detector.add_argument(
+        "--frames", type=Path, help="Prepared frames directory (default: prepare it)"
+    )
+    detector.add_argument(
+        "--data-root", type=Path, default=Path("data"), help="Used to prepare frames"
+    )
+    detector.add_argument("--output", type=Path, required=True)
+    detector.add_argument("--name")
+    detector.add_argument("--backbone", default="vit_base_patch16_clip_224.openai")
+    detector.add_argument("--limit", action="append", default=[], help="Known weakness")
+    detector.add_argument("--license", default="", help="License note for the detector")
+    detector.add_argument(
+        "--hold-out",
+        action="append",
+        default=[],
+        help="Leave this generator out of training and validation; repeat for several",
+    )
+    detector.add_argument("--device", default="cuda")
+    bench = commands.add_parser(
+        "benchmark-video",
+        help="Score video detectors on the same prepared frames, per generator",
+    )
+    bench.add_argument(
+        "--detector",
+        nargs="+",
+        default=["clip-probe-mixed"],
+        help="Built-in names or detector directories",
+    )
+    bench.add_argument("--frames", type=Path, help="Prepared frames (default: prepare)")
+    bench.add_argument("--data-root", type=Path, default=Path("data"))
+    bench.add_argument("--device", default="cuda")
+    bench.add_argument("--output", type=Path, help="Also write the full report as JSON")
     evaluate = commands.add_parser("evaluate", help="Evaluate a labeled dataset")
     _selection(evaluate)
     evaluate.add_argument("--device")
@@ -154,6 +190,59 @@ def main(argv: list[str] | None = None) -> None:
                 {**asdict(verdict), "detector": spec.name, "license": spec.license}
             )
         )
+    elif args.command == "train-detector":
+        from .detectors import train_frozen_head
+        from .runtime import resolve_device
+
+        frames = args.frames
+        if frames is None:
+            from .video_dataset import prepare_genvidbench
+
+            frames = Path(
+                prepare_genvidbench(args.data_root, "diverse-normalized").data.root
+            )
+        spec = train_frozen_head(
+            frames,
+            args.output,
+            backbone=args.backbone,
+            name=args.name,
+            device=str(resolve_device(args.device)),
+            limits=tuple(args.limit),
+            hold_out=tuple(args.hold_out),
+            license=args.license,
+        )
+        print(
+            json.dumps(
+                {
+                    "detector": spec.name,
+                    "output": str(args.output),
+                    "cutoff": spec.threshold,
+                    **spec.trained_on,
+                }
+            )
+        )
+    elif args.command == "benchmark-video":
+        from .benchmark import benchmark_detector, format_table
+        from .runtime import resolve_device
+
+        frames = args.frames
+        if frames is None:
+            from .video_dataset import prepare_genvidbench
+
+            frames = Path(
+                prepare_genvidbench(args.data_root, "diverse-normalized").data.root
+            )
+        device = str(resolve_device(args.device))
+        reports = []
+        for reference in args.detector:
+            try:
+                reports.append(benchmark_detector(reference, frames, device))
+            except ValueError as error:
+                parser.error(str(error))
+        print(format_table(reports))
+        if args.output is not None:
+            args.output.parent.mkdir(parents=True, exist_ok=True)
+            args.output.write_text(json.dumps(reports, indent=2))
     elif args.command == "predict":
         from . import InferenceService
         from .visualization import save_result

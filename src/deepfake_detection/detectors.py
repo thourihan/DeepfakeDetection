@@ -36,6 +36,7 @@ class DetectorSpec:
     normalize_clips: bool = False
     license: str = ""
     notes: str = ""
+    limits: tuple[str, ...] = ()  # known weaknesses, shown to people using the verdict
     # external
     external: str | None = None
     # frozen-head
@@ -79,6 +80,10 @@ def builtin_detectors() -> dict[str, DetectorSpec]:
             threshold=spec.threshold if spec.threshold is not None else 0.5,
             license=spec.license,
             notes=f"Third-party weights from {spec.source_url}",
+            limits=(
+                "Trained by its authors on other data; not trained or modified here.",
+                "On re-encoded GenVidBench clips it flagged most real clips as fake at its own cutoff.",
+            ),
         )
         for name, spec in EXTERNAL_DETECTORS.items()
     }
@@ -106,7 +111,7 @@ def load_spec(reference: str | Path) -> tuple[DetectorSpec, Path | None]:
     unknown = set(data) - set(DetectorSpec.__dataclass_fields__)
     if unknown:
         raise ValueError(f"{path}: unknown fields {sorted(unknown)}")
-    for key in ("mean", "std"):
+    for key in ("mean", "std", "limits"):
         if key in data:
             data[key] = tuple(data[key])
     return DetectorSpec(**data), path.parent
@@ -203,3 +208,148 @@ def build_scorer(
             return torch.sigmoid(z @ weight_t + bias_t).cpu().tolist()
 
     return score
+
+
+class _FrameSet:
+    """Center-cropped, normalized frame tensors for a list of image paths."""
+
+    def __init__(self, root, paths, spec_or_stats, image_size):
+        from torchvision import transforms
+
+        mean, std = spec_or_stats
+        self.root, self.paths = Path(root), paths
+        self.prepare = transforms.Compose(
+            [
+                transforms.CenterCrop(image_size),
+                transforms.ToTensor(),
+                transforms.Normalize(mean, std),
+            ]
+        )
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __getitem__(self, index):
+        from PIL import Image
+
+        with Image.open(self.root / self.paths[index]) as image:
+            return self.prepare(image.convert("RGB"))
+
+
+def extract_features(model, root, paths, stats, image_size, device, workers=4):
+    import torch
+    from torch.utils.data import DataLoader
+
+    loader = DataLoader(
+        _FrameSet(root, paths, stats, image_size), batch_size=64, num_workers=workers
+    )
+    out = []
+    with torch.inference_mode():
+        for batch in loader:
+            out.append(model(batch.to(device)).float().cpu())
+    return torch.cat(out).numpy()
+
+
+def train_frozen_head(
+    frames: Path,
+    output: Path,
+    *,
+    backbone: str = "vit_base_patch16_clip_224.openai",
+    name: str | None = None,
+    device: str = "cpu",
+    c_grid: tuple[float, ...] = (0.003, 0.01, 0.03, 0.1),
+    normalize_clips: bool = True,
+    limits: tuple[str, ...] = (),
+    hold_out: tuple[str, ...] = (),
+    license: str = "",
+    workers: int = 4,
+) -> DetectorSpec:
+    """Fit a frozen-backbone logistic head on a prepared frames directory and save it.
+
+    Only the train and val splits are read. The regularization strength and the cutoff are
+    chosen on val (video-level AUC, then balanced accuracy); the test split, which holds the
+    unseen generator, is never opened here.
+    """
+    import timm
+    from sklearn.metrics import roc_auc_score
+
+    frames = Path(frames)
+    manifest = json.loads((frames / "manifest.json").read_text())
+    held = set(hold_out)
+    rows = [
+        r
+        for r in manifest["videos"]
+        if r["split"] in {"train", "val"} and r["generator"] not in held
+    ]
+    if held - {r["generator"] for r in manifest["videos"]}:
+        raise ValueError(f"Unknown generator in hold_out: {sorted(held)}")
+    for split in ("train", "val"):
+        if not any(r["split"] == split for r in rows):
+            raise ValueError(f"{frames}: no {split} videos")
+    model = timm.create_model(backbone, pretrained=True, num_classes=0)
+    model.eval().to(device)
+    config = model.pretrained_cfg
+    mean = tuple(float(v) for v in config["mean"])
+    std = tuple(float(v) for v in config["std"])
+    size = int(config["input_size"][-1])
+
+    def gather(split):
+        subset = [r for r in rows if r["split"] == split]
+        paths = [f["path"] for r in subset for f in r["frames"]]
+        owner = np.repeat(np.arange(len(subset)), [len(r["frames"]) for r in subset])
+        labels = np.array([int(r["label"] == "fake") for r in subset])
+        features = extract_features(
+            model, frames, paths, (mean, std), size, device, workers
+        )
+        return subset, features, owner, labels
+
+    train_rows, train_x, train_owner, train_y = gather("train")
+    val_rows, val_x, val_owner, val_y = gather("val")
+    best = None
+    for c in c_grid:
+        head = fit_head(train_x, train_y[train_owner], c, device)
+        m, s_, w, b = head
+        frame_p = 1 / (1 + np.exp(-(((val_x - m) / s_) @ w + b)))
+        video_p = np.bincount(val_owner, frame_p) / np.bincount(val_owner)
+        auc = float(roc_auc_score(val_y, video_p))
+        if best is None or auc > best[0]:
+            best = (auc, c, head, video_p)
+    auc, c, head, video_p = best
+    cutoffs = np.linspace(0.05, 0.95, 91)
+    balanced = [
+        0.5 * ((video_p[val_y == 0] < t).mean() + (video_p[val_y == 1] >= t).mean())
+        for t in cutoffs
+    ]
+    threshold = round(float(cutoffs[int(np.argmax(balanced))]), 2)
+    generators = sorted({r["generator"] for r in train_rows if r["label"] == "fake"})
+    spec = DetectorSpec(
+        name=name or f"{backbone.split('.')[0]}-probe",
+        kind="frozen-head",
+        backbone=backbone,
+        mean=mean,
+        std=std,
+        image_size=size,
+        threshold=threshold,
+        normalize_clips=normalize_clips
+        and bool(manifest["recipe"].get("normalized_clips")),
+        notes=(
+            f"Logistic-regression head on frozen {backbone} features; C={c} and the "
+            "cutoff were chosen on validation data only."
+        ),
+        limits=limits,
+        license=license,
+        trained_on={
+            "dataset": f"{manifest['recipe'].get('repository')} @ {manifest['recipe'].get('revision', '')[:10]}",
+            "frames_dir": frames.name,
+            "fake_generators": generators,
+            "videos": {
+                "real": int(sum(r["label"] == "real" for r in train_rows)),
+                "fake": int(sum(r["label"] == "fake" for r in train_rows)),
+            },
+            "held_out": sorted(held),
+            "val_auc": round(auc, 4),
+            "regularization_C": c,
+        },
+    )
+    save_frozen_head(output, spec, head)
+    return spec
