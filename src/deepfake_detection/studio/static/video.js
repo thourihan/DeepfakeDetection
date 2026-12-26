@@ -215,11 +215,11 @@ $("#v-analyze").addEventListener("click", async () => {
     const result = await analyzeVideo(file, selectedDetector());
     if (version === revision) {
       renderResults(result);
-      $("#v-status").textContent = "Analysis complete. Your result is below.";
+      $("#v-status").textContent = "";
     }
   } catch (error) {
     showError(error.message);
-    $("#v-status").textContent = "Analysis did not finish. You can try again.";
+    $("#v-status").textContent = "Analysis failed.";
   } finally {
     busy = false;
     updateControls();

@@ -1,4 +1,4 @@
-"""Video in, verdict out: sample frames, score them, aggregate to one decision (issue #95).
+"""Video in, verdict out: sample frames, score them, aggregate to one decision.
 
 A video detector here is any callable that maps a list of RGB frames to P(fake) per frame.
 Still-image models fit that shape, and a single image is a one-frame video.

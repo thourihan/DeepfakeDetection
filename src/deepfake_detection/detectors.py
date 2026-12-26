@@ -1,4 +1,4 @@
-"""Video detector specs, separate from the still-image model catalog (issue #96).
+"""Video detector specs, separate from the still-image model catalog.
 
 A video detector is a frame scorer plus the rules that turn frame scores into a verdict:
 how many frames to sample, how to combine them, and the cutoff. The one kind today is

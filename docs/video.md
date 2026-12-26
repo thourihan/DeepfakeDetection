@@ -60,7 +60,7 @@ validation only and at the detector's own cutoff, whether that generator was in 
 detector's training data, and milliseconds per frame. Detectors that did not record their
 training data show "unknown". Only held-out generators say anything about generalization.
 
-## What the numbers do and do not show
+## Results
 
 Measured on a small GenVidBench subset (a few hundred clips per test set):
 

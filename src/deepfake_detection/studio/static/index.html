@@ -85,12 +85,11 @@
           <div class="panel-heading"><h2 id="v-setup-title">Analysis setup</h2></div>
           <fieldset id="v-detector-controls" disabled>
             <legend>Detector</legend>
-            <p class="control-hint">Each detector has its own strengths and limits.</p>
             <div id="v-detectors"><p class="muted">Loading detectors…</p></div>
           </fieldset>
           <p class="analysis-note">Analysis runs on this computer. The first run can take longer while the detector loads.</p>
           <button id="v-analyze" class="primary-button analyze-button" type="button" disabled>Analyze video</button>
-          <p id="v-status" class="status-line" role="status" aria-live="polite">Choose a video to get started.</p>
+          <p id="v-status" class="status-line" role="status" aria-live="polite"></p>
           <p id="v-error" class="error-line" role="alert" hidden></p>
         </aside>
       </div>
@@ -117,7 +116,7 @@
             <p id="v-detector-license" class="muted"></p>
           </div>
         </article>
-        <p class="result-note">This is a statistical estimate, not proof. A “real” label does not mean a video is authentic.</p>
+        <p class="result-note">A “real” label does not prove a video is authentic.</p>
       </section>
     </div>
   </main>

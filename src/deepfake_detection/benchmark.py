@@ -1,4 +1,4 @@
-"""One protocol to score any video detector (issue #102).
+"""One protocol to score any video detector.
 
 Every detector is scored on the same prepared frames (already re-encoded through the fixed
 chain), averaged to one score per video with the detector's own aggregation rule. Fake

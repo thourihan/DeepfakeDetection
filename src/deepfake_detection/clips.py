@@ -1,6 +1,6 @@
 """Re-encode clips through one fixed chain so codec, size and frame rate stop leaking labels.
 
-Real and fake GenVidBench clips differ in codec, resolution and fps (issue #101).
+Real and fake GenVidBench clips differ in codec, resolution and fps.
 Every clip, real or fake, is center-cropped to a square, scaled to SIZE x SIZE,
 resampled to FPS, and encoded with the same MPEG-4 settings.
 """
