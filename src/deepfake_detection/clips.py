@@ -30,10 +30,14 @@ def normalize(source: Path, target: Path) -> int:
             out.pix_fmt = "yuv420p"
             out.codec_context.options = {"g": str(FPS)}
             next_time = 0.0
+            start = None
             for frame in reader.decode(stream):
                 if frame.pts is None:
                     continue
                 now = float(frame.pts * stream.time_base) if stream.time_base else 0.0
+                if start is None:
+                    start = now  # clips may start at a non-zero timestamp
+                now -= start
                 if now + 1e-6 < next_time:
                     continue  # drop frames to reach the target rate
                 next_time += 1.0 / FPS

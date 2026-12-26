@@ -145,25 +145,35 @@ def select_videos(
     return selected
 
 
-def _inventory(archive):
+def _listed_paths(archive):
+    """Paths inside an archive. unrar reads RAR; 7z reads the rest (and RAR if it can)."""
+    if archive.suffix == ".rar" and shutil.which("unrar"):
+        command, prefix = ["unrar", "lb", str(archive)], ""
+    else:
+        command, prefix = ["7z", "l", "-slt", "-ba", str(archive)], "Path = "
     listing = subprocess.run(
-        ["7z", "l", "-slt", "-ba", str(archive)],
+        command,
         check=True,
         capture_output=True,
         text=True,
         stdin=subprocess.DEVNULL,
     ).stdout
+    return [
+        line.removeprefix(prefix)
+        for line in listing.splitlines()
+        if line.startswith(prefix)
+    ]
+
+
+def _inventory(archive):
     files = {}
-    for line in listing.splitlines():
-        if line.startswith("Path = "):
-            name = line.removeprefix("Path = ").replace("\\", "/")
-            if Path(name).suffix.lower() == ".mp4":
-                filename = Path(name).name
-                if filename in files:
-                    raise ValueError(
-                        f"Duplicate video basename in {archive}: {filename}"
-                    )
-                files[filename] = name
+    for path in _listed_paths(archive):
+        name = path.replace("\\", "/")
+        if Path(name).suffix.lower() == ".mp4":
+            filename = Path(name).name
+            if filename in files:
+                raise ValueError(f"Duplicate video basename in {archive}: {filename}")
+            files[filename] = name
     return files
 
 
