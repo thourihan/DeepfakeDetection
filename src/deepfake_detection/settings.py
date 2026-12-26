@@ -37,6 +37,7 @@ class TrainingConfig(StrictSettings):
     accum_steps: int | None = Field(None, gt=0)
     early_stop_patience: int | None = Field(None, gt=0)
     warmup_epochs: int = Field(0, ge=0)
+    monitor: Literal["accuracy", "loss"] = "accuracy"
 
     @model_validator(mode="after")
     def compatible_strategy(self):

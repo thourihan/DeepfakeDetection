@@ -12,8 +12,8 @@ From this checkout, install once in the existing environment:
 python -m pip install -e '.[train]'
 ```
 
-The recipe needs `7z` with RAR support; it is already installed on the development
-laptop. On another Ubuntu machine, install `7zip` if necessary. OpenCV handles
+The recipe needs `unrar` (Ubuntu: `sudo apt install unrar`, from multiverse). Ubuntu's
+`7zip` package omits RAR decompression and fails with "Unsupported Method". OpenCV handles
 video decoding; there is no separate FFmpeg executable requirement.
 
 Download the three archives and labels into the ignored data directory:
@@ -35,6 +35,31 @@ Then prepare, train and report in one command:
 deepfake-detection train --recipe genvidbench-fast \
   --data-root /home/tim/code/DeepfakeDetection/data --device cuda
 ```
+
+To fine-tune the whole backbone instead (flip augmentation, lr 3e-4, early stopping on
+validation loss), use `--recipe genvidbench-finetune`. It reuses the prepared frames in
+`frames-v1`, so there is no new extraction, and writes to `runs/genvidbench-finetune/`.
+
+Real and fake clips in GenVidBench differ in codec, size and frame rate. Add
+`--normalized-clips` (with `genvidbench-fast` or `-finetune`) to re-encode every clip through
+one fixed chain first; frames are cached per video, so only the first run pays for it.
+`--recipe genvidbench-diverse` fine-tunes on a re-encoded subset with the same 1000 real and
+1000 fake videos, but fakes spread over ms, t2vz and vc2 (needs the two archives below).
+`--architecture timm:efficientnet_b3` swaps the backbone of any recipe.
+
+Two further recipes reuse the same archives and labels. `--recipe genvidbench-large`
+trains EfficientNet-B3 on 4,500 videos per class (up to 6 scenes per source video)
+and writes `frames-v2-large/`. `--recipe genvidbench-multigen` additionally trains on
+fakes from ms, t2vz and vc2 and needs two more archives:
+
+```bash
+hf download jian-0/GenVidBench GenVidBench/Pair1/t2vz.rar GenVidBench/Pair1/vc2.rar \
+  --repo-type dataset --revision 701cafb6f999d7ea0cbf3c354df6177311a4d824 \
+  --local-dir /home/tim/code/DeepfakeDetection/data/genvidbench/raw
+```
+
+All recipes share the same validation and test videos; pika is always the held-out
+test generator.
 
 The public download is approximately 60.3 GB and requires no approval. Existing
 downloads are reused. The training command does not download video archives;

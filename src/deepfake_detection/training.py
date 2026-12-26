@@ -158,6 +158,8 @@ def train_model(
     # Default additions must not invalidate complete v0.4.0 training checkpoints.
     if training_cfg.strategy == "finetune":
         training_signature.pop("strategy")
+    if training_cfg.monitor == "accuracy":
+        training_signature.pop("monitor")
     signature = {
         "training": training_signature,
         "data": {
@@ -275,9 +277,15 @@ def train_model(
         val_metrics = _evaluate(training_model, loader=val_loader, device=device)
         scheduler.step()
 
-        is_best = val_metrics["accuracy"] > best_metric
+        # Higher is better: accuracy, or negated validation loss.
+        score = (
+            val_metrics["accuracy"]
+            if training_cfg.monitor == "accuracy"
+            else -val_metrics["loss"]
+        )
+        is_best = score > best_metric
         if is_best:
-            best_metric = val_metrics["accuracy"]
+            best_metric = score
             best_epoch = epoch
             epochs_no_improve = 0
         else:
@@ -332,11 +340,15 @@ def train_model(
         if early_stop_patience is not None and epochs_no_improve >= early_stop_patience:
             console.print(
                 f"[yellow]Early stopping[/]: no improvement for {early_stop_patience} epoch(s). "
-                f"Best val_acc={best_metric:.4f} at epoch {best_epoch + 1}."
+                f"Best val_{training_cfg.monitor}={abs(best_metric):.4f} at epoch {best_epoch + 1}."
             )
             break
 
-    return {"best_accuracy": best_metric, "best_epoch": best_epoch}
+    return {
+        "best_accuracy": best_metric,
+        "best_epoch": best_epoch,
+        "monitor": training_cfg.monitor,
+    }
 
 
 def _feature_loader(model, head, loader, device, *, shuffle, transform=None):

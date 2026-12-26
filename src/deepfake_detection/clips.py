@@ -1,0 +1,51 @@
+"""Re-encode clips through one fixed chain so codec, size and frame rate stop leaking labels.
+
+Real and fake GenVidBench clips differ in codec, resolution and fps (issue #101).
+Every clip, real or fake, is center-cropped to a square, scaled to SIZE x SIZE,
+resampled to FPS, and encoded with the same MPEG-4 settings.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import av
+
+SIZE = 256
+FPS = 8
+# The encoder ignores a "qscale" option, so none is set; the recipe record keeps the old
+# key only so existing prepared datasets still match.
+QSCALE = 6
+
+
+def normalize(source: Path, target: Path) -> int:
+    """Return the number of frames written."""
+    written = 0
+    with av.open(str(source)) as reader:
+        stream = reader.streams.video[0]
+        stream.thread_count = 1  # parallelism comes from the worker pool
+        with av.open(str(target), "w") as writer:
+            out = writer.add_stream("mpeg4", rate=FPS)
+            out.width = out.height = SIZE
+            out.pix_fmt = "yuv420p"
+            out.codec_context.options = {"g": str(FPS)}
+            next_time = 0.0
+            for frame in reader.decode(stream):
+                if frame.pts is None:
+                    continue
+                now = float(frame.pts * stream.time_base) if stream.time_base else 0.0
+                if now + 1e-6 < next_time:
+                    continue  # drop frames to reach the target rate
+                next_time += 1.0 / FPS
+                side = min(frame.width, frame.height)
+                left, top = (frame.width - side) // 2, (frame.height - side) // 2
+                image = frame.to_image().crop((left, top, left + side, top + side))
+                image = image.resize((SIZE, SIZE), resample=3)  # bicubic
+                new = av.VideoFrame.from_image(image).reformat(format="yuv420p")
+                new.pts = written
+                for packet in out.encode(new):
+                    writer.mux(packet)
+                written += 1
+            for packet in out.encode():
+                writer.mux(packet)
+    return written

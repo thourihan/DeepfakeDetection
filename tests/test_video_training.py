@@ -234,6 +234,13 @@ def test_one_command_prepares_trains_and_reports(tmp_path, monkeypatch):
         service.predict(next(prepared.rglob("*.jpg"))).predictions[0].overlay
         is not None
     )
+    # A deleted prepared dataset is rebuilt from the frame cache without extraction.
+    shutil.rmtree(prepared)
+    monkeypatch.setattr(
+        module, "_extract", lambda *args: pytest.fail("Re-extracted cached videos")
+    )
+    module.prepare_genvidbench(tmp_path / "data")
+    assert len(list(prepared.rglob("*.jpg"))) == len(rows) * 2
     # Cache reuse must not invoke another archive extraction.
     monkeypatch.setattr(
         module, "_inventory", lambda *args: pytest.fail("Re-extracted prepared data")
@@ -262,3 +269,41 @@ def test_one_command_prepares_trains_and_reports(tmp_path, monkeypatch):
     next(prepared.rglob("*.jpg")).unlink()
     with pytest.raises(FileNotFoundError, match="incomplete"):
         module.prepare_genvidbench(tmp_path / "data")
+
+
+def test_finetune_variant_keeps_typed_settings(tmp_path):
+    cfg = module.finetune_variant(module.recipe_config(tmp_path))
+    model = next(iter(cfg.models.values()))
+    assert isinstance(model.output_dir, Path)
+    assert model.training.strategy == "finetune"
+    assert model.training.monitor == "loss"
+    assert model.train_preprocessing.random_flip is True
+
+
+def test_multigen_selection_mixes_train_generators_and_holds_out_pika():
+    fakes = ("ms", "t2vz", "vc2", "pika")
+    lines, available = [], {name: set() for name in (*fakes, "vript")}
+    for index in range(400):
+        real = f"src{index}-Scene-001.mp4"
+        lines.append(f"Pair1/vript/{real} 0")
+        available["vript"].add(real)
+        for name in fakes:
+            fake = f"{name}-{index:04d}.mp4"
+            lines.append(f"Pair1/{name}/{fake} 1")
+            available[name].add(fake)
+    counts = {"train": 20, "val": 5, "test": 5}
+    rows = module.select_videos(
+        "\n".join(lines),
+        available,
+        counts,
+        1,
+        ("ms", "t2vz", "vc2"),
+    )
+    train = {
+        r["generator"] for r in rows if r["split"] == "train" and r["label"] == "fake"
+    }
+    assert train == {"ms", "t2vz", "vc2"}
+    assert {
+        r["generator"] for r in rows if r["split"] == "test" and r["label"] == "fake"
+    } == {"pika"}
+    assert "pika" not in {r["generator"] for r in rows if r["split"] != "test"}

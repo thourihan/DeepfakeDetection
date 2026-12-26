@@ -21,6 +21,7 @@ dependencies = [
   "grad-cam @ git+https://github.com/jacobgil/pytorch-grad-cam.git@781dbc0d16ffa95b6d18b96b7b829840a82d93d1",
   "opencv-python==4.12.0.88",
   "scikit-learn==1.7.2",
+  "av==19.1.0",
   "matplotlib==3.10.7",
 ]
 
@@ -35,6 +36,7 @@ deepfake-detection = "deepfake_detection.cli:main"
 [project.optional-dependencies]
 models = ["efficientnet_pytorch==0.7.1", "fastervit==1.0.0"]
 train = ["rich==14.2.0"]
+research = ["transformers>=4.57.6,<5"]  # scripts/ comparisons with public detectors
 ui = ["fastapi==0.119.0", "uvicorn==0.37.0"]
 test = ["pytest>=8,<10", "ruff==0.14.1", "httpx==0.28.1"]
 
@@ -59,7 +61,7 @@ markers = [
 ]
 
 [tool.setuptools.package-data]
-deepfake_detection = ["predict.yaml", "studio/static/*"]
+deepfake_detection = ["predict.yaml", "studio/static/*", "detector_data/*/*"]
 
 [tool.ruff]
 target-version = "py312"
