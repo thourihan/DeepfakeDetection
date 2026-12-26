@@ -1,0 +1,38 @@
+{
+  "name": "clip-probe-mixed",
+  "kind": "frozen-head",
+  "threshold": 0.48,
+  "frames": 8,
+  "aggregation": "mean",
+  "normalize_clips": true,
+  "license": "head: this repository's license; backbone: OpenAI CLIP weights via timm",
+  "notes": "Logistic-regression head on frozen CLIP ViT-B/16 features, trained on re-encoded GenVidBench frames: 1000 real + 1000 fake (ms/t2vz/vc2). C=0.003 and the cutoff were chosen on validation data only.",
+  "external": null,
+  "backbone": "vit_base_patch16_clip_224.openai",
+  "mean": [
+    0.4815,
+    0.4578,
+    0.4082
+  ],
+  "std": [
+    0.2686,
+    0.2613,
+    0.2758
+  ],
+  "image_size": 224,
+  "head": "head.npz",
+  "trained_on": {
+    "dataset": "GenVidBench Pair1, frames-v4-diverse-norm",
+    "fake_generators": [
+      "ms",
+      "t2vz",
+      "vc2"
+    ],
+    "videos": {
+      "real": 1000,
+      "fake": 1000
+    },
+    "val_auc": 0.9779,
+    "regularization_C": 0.003
+  }
+}

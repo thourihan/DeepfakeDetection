@@ -5,7 +5,7 @@
 ![GitHub release](https://img.shields.io/github/v/release/thourihan/DeepfakeDetection.svg)
 ![Stars](https://img.shields.io/github/stars/thourihan/DeepfakeDetection?style=social)
 
-Make deepfake detection easier to explore by comparing models and seeing which image regions influence their predictions.
+Check whether a video or image is a deepfake, see how confident the model is, and compare how detectors hold up on generators they were not trained on. Video detection and the evaluation protocol are where the project is heading; still-image detection with Grad-CAM stays fully supported.
 
 [![Local inference studio with model scores and Grad-CAM comparisons](docs/images/studio.png)](docs/cli.md#local-studio)
 
@@ -28,6 +28,18 @@ Downloads EfficientFormerV2-S1 weights (~23.5 MB) if missing, prints JSON scores
 and saves a comparison PNG and metadata in `outputs/inference/`.
 
 [More samples](samples/README.md) · [CUDA and installation options](docs/cli.md#installation)
+
+## Check a video
+
+```bash
+python -m pip install .
+deepfake-detection predict-video clip.mp4 --device cpu
+```
+
+Prints a verdict (`fake` or `real`), the probability, the per-frame scores and their
+timestamps. The default detector is a small trained head on top of frozen CLIP features;
+`--detector imager-1-pro` runs a third-party model instead. See [Video detection](docs/video.md)
+for how it was trained, where weights come from, and what the numbers do and do not show.
 
 ## Compare models or open the UI
 
@@ -58,6 +70,7 @@ the [Python API](docs/inference-service.md).
 
 - [Commands and installation](docs/cli.md) · [Python API](docs/inference-service.md)
 - [Configuration](docs/configuration.md) · [Checkpoints and downloads](docs/checkpoints.md)
+- [Video detection](docs/video.md) · [Fast video training](docs/fast-training.md)
 - [Training and evaluation](docs/training.md) · [Research paper](docs/project-report.pdf) · [v0.4.0 release notes](docs/releases/v0.4.0.md)
 - [Contributing and tests](CONTRIBUTING.md) · [Runtime architecture](docs/runtime.md) · [Compatibility guarantees](docs/compatibility-contract.md)
 

@@ -26,6 +26,26 @@ def main(argv: list[str] | None = None) -> None:
     predict.add_argument("--no-cam", action="store_true")
     predict.add_argument("--download-weights", action="store_true")
     predict.add_argument("--output-dir", type=Path, default=Path("outputs/inference"))
+    clip = commands.add_parser(
+        "predict-video", help="Score a video with a pretrained external detector"
+    )
+    clip.add_argument("video", type=Path)
+    clip.add_argument(
+        "--detector",
+        default="clip-probe-mixed",
+        help="Built-in name or a detector directory (detector.json + head.npz)",
+    )
+    clip.add_argument(
+        "--weights",
+        type=Path,
+        help="External detectors: local file, default pinned download",
+    )
+    clip.add_argument("--frames", type=int, help="Default: the detector's own setting")
+    clip.add_argument("--aggregation", help="Default: the detector's own setting")
+    clip.add_argument(
+        "--threshold", type=float, help="Default: the detector's own cutoff"
+    )
+    clip.add_argument("--device", default="cuda")
     evaluate = commands.add_parser("evaluate", help="Evaluate a labeled dataset")
     _selection(evaluate)
     evaluate.add_argument("--device")
@@ -35,8 +55,23 @@ def main(argv: list[str] | None = None) -> None:
     train.add_argument("--device")
     train.add_argument(
         "--recipe",
-        choices=["genvidbench-fast"],
+        choices=[
+            "genvidbench-fast",
+            "genvidbench-finetune",
+            "genvidbench-large",
+            "genvidbench-multigen",
+            "genvidbench-diverse",
+        ],
         help="Prepare the pinned small video subset and train a cached-feature baseline",
+    )
+    train.add_argument(
+        "--normalized-clips",
+        action="store_true",
+        help="--recipe genvidbench-fast/-finetune: use frames from clips re-encoded through one fixed chain",
+    )
+    train.add_argument(
+        "--architecture",
+        help="--recipe only: override the recipe's architecture (for example timm:efficientnet_b3)",
     )
     train.add_argument(
         "--data-root",
@@ -85,6 +120,40 @@ def main(argv: list[str] | None = None) -> None:
             port=args.port,
             allowed_hosts=args.allowed_host,
         )
+    elif args.command == "predict-video":
+        from dataclasses import asdict
+
+        from .detectors import build_scorer, load_spec
+        from .runtime import resolve_device
+        from .video import predict_video
+
+        try:
+            spec, base = load_spec(args.detector)
+        except ValueError as error:
+            parser.error(str(error))
+        import tempfile
+
+        with tempfile.TemporaryDirectory(prefix="predict-video-") as work:
+            video = args.video
+            if spec.normalize_clips:
+                from .clips import normalize
+
+                video = Path(work) / "normalized.mp4"
+                normalize(args.video, video)
+            verdict = predict_video(
+                video,
+                build_scorer(
+                    spec, base, str(resolve_device(args.device)), args.weights
+                ),
+                count=args.frames or spec.frames,
+                rule=args.aggregation or spec.aggregation,
+                threshold=spec.threshold if args.threshold is None else args.threshold,
+            )
+        print(
+            json.dumps(
+                {**asdict(verdict), "detector": spec.name, "license": spec.license}
+            )
+        )
     elif args.command == "predict":
         from . import InferenceService
         from .visualization import save_result
@@ -132,7 +201,38 @@ def main(argv: list[str] | None = None) -> None:
         if recipe:
             from .video_dataset import prepare_genvidbench
 
-            cfg = prepare_genvidbench(args.data_root or Path("data"))
+            profile = {
+                "genvidbench-large": "large",
+                "genvidbench-multigen": "multigen",
+                "genvidbench-diverse": "diverse-normalized",
+            }.get(args.recipe, "fast")
+            if args.normalized_clips:
+                if profile != "fast":
+                    parser.error(
+                        "--normalized-clips supports genvidbench-fast and genvidbench-finetune"
+                    )
+                profile = "fast-normalized"
+            cfg = prepare_genvidbench(args.data_root or Path("data"), profile=profile)
+            if args.recipe in {"genvidbench-finetune", "genvidbench-diverse"}:
+                from .video_dataset import finetune_variant
+
+                cfg = finetune_variant(cfg)
+                if profile == "diverse-normalized":
+                    next(iter(cfg.models.values())).output_dir = Path(
+                        "runs/genvidbench-finetune-diverse"
+                    )
+            elif profile in {"large", "multigen"}:
+                from .video_dataset import large_variant
+
+                cfg = large_variant(cfg, args.recipe)
+            if args.architecture or args.normalized_clips:
+                model = next(iter(cfg.models.values()))
+                if args.architecture:
+                    model.architecture = args.architecture
+                suffix = ("-norm" if args.normalized_clips else "") + (
+                    "-" + args.architecture.split(":")[-1] if args.architecture else ""
+                )
+                model.output_dir = Path(str(model.output_dir) + suffix)
         else:
             cfg = load_config(path)
         if not isinstance(cfg, DatasetSettings) or not cfg.data.root.strip():
