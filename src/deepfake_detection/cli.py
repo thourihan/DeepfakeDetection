@@ -87,7 +87,27 @@ def main(argv: list[str] | None = None) -> None:
     bench.add_argument("--frames", type=Path, help="Prepared frames (default: prepare)")
     bench.add_argument("--data-root", type=Path, default=Path("data"))
     bench.add_argument("--device", default="cuda")
+    bench.add_argument(
+        "--extra-frames",
+        type=Path,
+        nargs="+",
+        default=[],
+        help="More prepared directories; adds cross-source false alarms",
+    )
     bench.add_argument("--output", type=Path, help="Also write the full report as JSON")
+    prepare = commands.add_parser(
+        "prepare-clips", help="Prepare frames from any folder of videos"
+    )
+    prepare.add_argument("clips", type=Path)
+    prepare.add_argument("--output", type=Path, required=True)
+    prepare.add_argument("--source", required=True, help="Name of the collection")
+    prepare.add_argument("--label", choices=("real", "fake"), required=True)
+    prepare.add_argument("--generator", help="Required for fake clips")
+    prepare.add_argument("--split", choices=("train", "val", "test"))
+    prepare.add_argument("--limit", type=int, help="Deterministic subset of this size")
+    prepare.add_argument(
+        "--max-side", type=int, help="Shrink every clip to this size first"
+    )
     evaluate = commands.add_parser("evaluate", help="Evaluate a labeled dataset")
     _selection(evaluate)
     evaluate.add_argument("--device")
@@ -213,8 +233,25 @@ def main(argv: list[str] | None = None) -> None:
                 }
             )
         )
+    elif args.command == "prepare-clips":
+        from .video_sources import prepare_clips
+
+        try:
+            summary = prepare_clips(
+                args.clips,
+                args.output,
+                source=args.source,
+                label=args.label,
+                generator=args.generator,
+                split=args.split,
+                limit=args.limit,
+                max_side=args.max_side,
+            )
+        except ValueError as error:
+            parser.error(str(error))
+        print(json.dumps(summary))
     elif args.command == "benchmark-video":
-        from .benchmark import benchmark_detector, format_table
+        from .benchmark import benchmark_detector, format_cross_source, format_table
         from .runtime import resolve_device
 
         frames = _frames_dir(args)
@@ -222,10 +259,16 @@ def main(argv: list[str] | None = None) -> None:
         reports = []
         for reference in args.detector:
             try:
-                reports.append(benchmark_detector(reference, frames, device))
+                reports.append(
+                    benchmark_detector(
+                        reference, frames, device, tuple(args.extra_frames)
+                    )
+                )
             except ValueError as error:
                 parser.error(str(error))
         print(format_table(reports))
+        if across := format_cross_source(reports):
+            print(across)
         if args.output is not None:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(reports, indent=2))

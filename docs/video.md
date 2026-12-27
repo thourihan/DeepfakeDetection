@@ -83,6 +83,54 @@ default stays as it is.
 
 The full tables are in the issue tracker (milestone v0.5.0). The one-off scripts that produced them are not kept in the repository.
 
+## Other real footage and newer generators
+
+The numbers above compare fakes with real clips from one collection (Vript). To check
+them, the shipped detector was also scored on 200 real clips each from MSR-VTT and
+[GenBuster-200K-mini](https://huggingface.co/datasets/l8cv/GenBuster-200K-mini), and on
+200 fakes each from four generators in GenBuster that it never saw. All clips went
+through the same re-encoding chain, with 4 frames per video.
+
+At the shipped cutoff it flags 6.5% of Vript, 7% of GenBuster and 3% of MSR-VTT real
+clips as fake. With the cutoff set for 5% false alarms on one collection, the other two
+see 1% to 13%. The three real collections get similar scores (AUC between pairs 0.45 to
+0.56, where 0.5 means no difference).
+
+The information to tell them apart is there, though: a linear probe on the CLIP backbone
+features separates the collections with AUC 0.86 (GenBuster vs Vript, 95% interval
+0.82 to 0.90) to 0.996 (GenBuster vs MSR-VTT, 0.99 to 1.00). A head trained on one real collection could learn that instead of
+what is fake, so this has to be rechecked for every new detector.
+
+Newer generators are the weak point:
+
+| Generator | AUC vs Vript real | AUC vs GenBuster real | AUC vs MSR-VTT real | Caught at cutoff |
+| --- | ---: | ---: | ---: | ---: |
+| CogVideoX | 0.85 | 0.86 | 0.91 | 46% |
+| EasyAnimate | 0.88 | 0.89 | 0.92 | 64% |
+| HunyuanVideo | 0.71 | 0.73 | 0.79 | 19% |
+| LTX-Video | 0.81 | 0.83 | 0.88 | 37% |
+
+The 95% intervals are about ±0.05 or less. GenBuster's real and fake clips share one
+format (1024x1024 HEVC, 24 fps, 5 s), so format differences do not explain its column.
+
+Shrinking clips to 192 or 128 px before the usual resize changed no AUC by more than
+0.006 on 600 older GenVidBench clips, so native resolution is not inflating those
+scores. It does lower the share of fakes caught at the fixed cutoff.
+
+These are development sets, not a final test, and all the generators are open models.
+
+To run this on your own prepared collections:
+
+```bash
+deepfake-detection prepare-clips clips/real --output data/sources/dev \
+  --source msrvtt --label real --split test
+deepfake-detection prepare-clips clips/fake --output data/sources/dev \
+  --source mine --label fake --generator some-model --split test
+deepfake-detection benchmark-video --extra-frames data/sources/dev
+```
+
+`prepare-clips --max-side N` shrinks every clip first, to check for resolution shortcuts.
+
 ## Options
 
 | Flag | Meaning |
