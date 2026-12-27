@@ -101,5 +101,31 @@ def test_real_source_probe_tells_apart_only_what_differs():
     sources = ["a"] * 100 + ["b"] * 100 + ["c"] * 100
     groups = [str(i) for i in range(300)]
     result = benchmark.real_source_probe(features, sources, groups)
-    assert result["a vs c"] > 0.99
-    assert 0.3 < result["a vs b"] < 0.7
+    assert result["a vs c"]["auc"] > 0.99
+    assert 0.3 < result["a vs b"]["auc"] < 0.7
+    low, high = result["a vs b"]["ci95"]
+    assert low <= result["a vs b"]["auc"] <= high
+
+
+def test_same_file_names_in_two_folders_are_separate_videos(tmp_path, write_clip):
+    for folder in ("a", "b"):
+        write_clip(tmp_path / "in" / folder / "0001.mp4", seconds=1)
+    out = tmp_path / "out"
+    video_sources.prepare_clips(tmp_path / "in", out, source="s", label="real")
+    rows = json.loads((out / "manifest.json").read_text())["videos"]
+    assert {r["group"] for r in rows} == {"s:a/0001", "s:b/0001"}
+    for bad in ({"source": "vript"}, {"source": "s", "limit": 0}):
+        with pytest.raises(ValueError, match="reserved|limit"):
+            video_sources.prepare_clips(tmp_path / "in", out, label="real", **bad)
+
+
+def test_benchmark_rejects_directories_prepared_differently(tmp_path):
+    for name, side in (("one", None), ("two", 128)):
+        (tmp_path / name).mkdir()
+        recipe = {"normalized_clips": {}, "frames_per_video": 4, "max_side": side}
+        (tmp_path / name / "manifest.json").write_text(
+            json.dumps({"recipe": recipe, "videos": []})
+        )
+    assert benchmark._preparation(tmp_path / "one") != benchmark._preparation(
+        tmp_path / "two"
+    )

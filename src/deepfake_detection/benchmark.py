@@ -146,11 +146,9 @@ def real_source_probe(features, sources, groups, c=0.01):
     """How well a linear head on these features tells two real collections apart.
 
     `features` has one row per video. Half of the source videos (chosen by a hash of
-    their group) train the head and the other half score it. An AUC near 1 means the
+    their group) train the head and the other half score it. With a 95% interval. An AUC near 1 means the
     backbone can see where real footage came from, so a detector could learn that too.
     """
-    from sklearn.metrics import roc_auc_score
-
     features, sources = np.asarray(features), np.asarray(sources)
     train = np.array([hashlib.sha256(g.encode()).digest()[0] % 2 == 0 for g in groups])
     names = sorted(set(sources))
@@ -163,7 +161,12 @@ def real_source_probe(features, sources, groups, c=0.01):
                 raise ValueError(f"{a} vs {b}: too few source videos to probe")
             mean, std, weight, bias = fit_head(features[fit], sources[fit] == b, c)
             logits = (features[score] - mean) / std @ weight + bias
-            result[f"{a} vs {b}"] = float(roc_auc_score(sources[score] == b, logits))
+            auc, interval = auc_with_interval(sources[score] == b, logits)
+            result[f"{a} vs {b}"] = {
+                "auc": auc,
+                "ci95": interval,
+                "videos": int(score.sum()),
+            }
     return result
 
 
@@ -185,6 +188,16 @@ def probe_real_sources(spec, directories, device="cpu"):
     )
 
 
+def _preparation(directory: Path) -> tuple:
+    """The settings that must match before clips from two directories are compared."""
+    recipe = json.loads((directory / "manifest.json").read_text())["recipe"]
+    return (
+        bool(recipe.get("normalized_clips")),
+        recipe.get("frames_per_video"),
+        recipe.get("max_side"),
+    )
+
+
 def benchmark_detector(
     reference: str | Path,
     frames: Path,
@@ -198,6 +211,11 @@ def benchmark_detector(
         raise ValueError(f"{frames}: no val or test videos to benchmark")
     main = len(rows)  # the per-generator table uses the first directory only
     for directory in extra:
+        if _preparation(Path(directory)) != _preparation(frames):
+            raise ValueError(
+                f"{directory} and {frames} were prepared differently "
+                "(normalization, frames per video or max-side)"
+            )
         rows += _held_back(Path(directory))
     ids = [(r["source"], r.get("video_id", i)) for i, r in enumerate(rows)]
     if len(set(ids)) != len(ids):
@@ -338,7 +356,10 @@ def format_cross_source(reports: list[dict]) -> str:
             ]
         probe = across.get("backbone_real_probe_auc")
         if probe:
-            pairs = ", ".join(f"{n} {v:.3f}" for n, v in probe.items())
+            pairs = ", ".join(
+                f"{n} {v['auc']:.3f} [{v['ci95'][0]:.3f}, {v['ci95'][1]:.3f}]"
+                for n, v in probe.items()
+            )
             lines += [
                 "",
                 f"Backbone features separate real collections with AUC: {pairs}.",

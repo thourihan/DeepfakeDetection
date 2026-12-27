@@ -97,8 +97,8 @@ see 1% to 13%. The three real collections get similar scores (AUC between pairs 
 0.56, where 0.5 means no difference).
 
 The information to tell them apart is there, though: a linear probe on the CLIP backbone
-features separates the collections with AUC 0.86 (GenBuster vs Vript) to 0.996
-(GenBuster vs MSR-VTT). A head trained on one real collection could learn that instead of
+features separates the collections with AUC 0.86 (GenBuster vs Vript, 95% interval
+0.82 to 0.90) to 0.996 (GenBuster vs MSR-VTT, 0.99 to 1.00). A head trained on one real collection could learn that instead of
 what is fake, so this has to be rechecked for every new detector.
 
 Newer generators are the weak point:

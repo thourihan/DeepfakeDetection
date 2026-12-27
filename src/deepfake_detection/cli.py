@@ -267,7 +267,8 @@ def main(argv: list[str] | None = None) -> None:
             except ValueError as error:
                 parser.error(str(error))
         print(format_table(reports))
-        print(format_cross_source(reports))
+        if across := format_cross_source(reports):
+            print(across)
         if args.output is not None:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(reports, indent=2))
