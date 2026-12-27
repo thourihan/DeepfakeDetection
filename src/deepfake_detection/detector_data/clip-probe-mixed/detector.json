@@ -11,7 +11,8 @@
     "Trained on re-encoded clips from three generators; clips are re-encoded the same way before scoring.",
     "On a generator it never saw (pika) AUC is about 0.92, but about 1 in 3 of its fakes is missed at the default cutoff. Seen generators are caught 85-97% of the time.",
     "Very small or heavily compressed uploads (about 144p, 80 kbit/s) catch fewer fakes: 73% against 85% for clean clips.",
-    "Tested on short clips (2-8 s) from one dataset; real phone or social-media footage was not tested."
+    "Newer generators are caught much less often than older ones: at the default cutoff, 19-64% on four open models in GenBuster.",
+    "Tested on short research-dataset clips; real phone or social-media footage was not tested."
   ],
   "backbone": "vit_base_patch16_clip_224.openai",
   "mean": [

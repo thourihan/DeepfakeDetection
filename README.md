@@ -37,8 +37,17 @@ deepfake-detection predict-video clip.mp4 --device cpu
 ```
 
 Prints a verdict (`fake` or `real`), the probability, the per-frame scores and their
-timestamps. The detector is a small trained head on top of frozen CLIP features. See
-[Video detection](docs/video.md) for how it was trained and what the numbers do and do not show.
+timestamps.
+
+**How it works:** the clip is re-encoded in one standard way, so file format gives little away.
+Eight frames go through a frozen CLIP ViT-B/16, a ~10 KB classifier trained here scores each
+one, and the scores are averaged.
+
+**How well:** on [GenBuster-Bench++](https://huggingface.co/datasets/l8cv/GenBuster-Bench-plusplus)
+(1,000 real and 1,000 AI-generated clips, none used to build the detector) it scores 0.91 AUC.
+At its default cutoff it catches 55% of the fakes and wrongly flags 5% of real clips, so
+"real" is not proof that a clip is real. These are fully AI-generated videos, not face swaps.
+[Full results and limits](docs/video.md).
 
 ## Compare models or open the UI
 
@@ -71,7 +80,7 @@ the [Python API](docs/inference-service.md).
 - [Commands and installation](docs/cli.md) · [Python API](docs/inference-service.md)
 - [Configuration](docs/configuration.md) · [Checkpoints and downloads](docs/checkpoints.md)
 - [Video detection](docs/video.md) · [Fast video training](docs/fast-training.md)
-- [Training and evaluation](docs/training.md) · [Research paper](docs/project-report.pdf) · [v0.4.0 release notes](docs/releases/v0.4.0.md)
+- [Training and evaluation](docs/training.md) · [Research paper](docs/project-report.pdf) · [v0.5.0 release notes](docs/releases/v0.5.0.md)
 - [Contributing and tests](CONTRIBUTING.md) · [Runtime architecture](docs/runtime.md) · [Compatibility guarantees](docs/compatibility-contract.md)
 
 Found a bug or have an idea? [Open an issue](https://github.com/thourihan/DeepfakeDetection/issues).
