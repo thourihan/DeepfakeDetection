@@ -54,3 +54,32 @@ def release_config(tmp_path):
     path = tmp_path / "release.yaml"
     path.write_text(yaml.safe_dump(data))
     return path
+
+
+@pytest.fixture
+def write_clip():
+    """Write a tiny synthetic clip."""
+    from fractions import Fraction
+
+    import av
+    import numpy as np
+
+    def write_clip(path, seconds=2, rate=24, start=0):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with av.open(str(path), "w") as out:
+            stream = out.add_stream("mpeg4", rate=rate)
+            stream.width = stream.height = 64
+            stream.pix_fmt = "yuv420p"
+            stream.codec_context.time_base = Fraction(1, rate)
+            for i in range(seconds * rate):
+                frame = av.VideoFrame.from_ndarray(
+                    np.full((64, 64, 3), i % 255, np.uint8), format="rgb24"
+                )
+                frame.pts = start * rate + i
+                frame.time_base = Fraction(1, rate)
+                for packet in stream.encode(frame):
+                    out.mux(packet)
+            for packet in stream.encode():
+                out.mux(packet)
+
+    return write_clip

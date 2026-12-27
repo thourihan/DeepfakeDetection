@@ -29,8 +29,12 @@ def prepared(source: Path, normalize_clips: bool):
         yield target
 
 
-def normalize(source: Path, target: Path) -> int:
-    """Return the number of frames written."""
+def normalize(source: Path, target: Path, max_side: int | None = None) -> int:
+    """Return the number of frames written.
+
+    `max_side` first shrinks the square crop to at most that size, so that clips of
+    different native resolutions lose the same detail before the final resize.
+    """
     written = 0
     with av.open(str(source)) as reader:
         stream = reader.streams.video[0]
@@ -69,6 +73,8 @@ def normalize(source: Path, target: Path) -> int:
                 side = min(frame.width, frame.height)
                 left, top = (frame.width - side) // 2, (frame.height - side) // 2
                 image = frame.to_image().crop((left, top, left + side, top + side))
+                if max_side and side > max_side:
+                    image = image.resize((max_side, max_side), resample=3)
                 previous = image.resize((SIZE, SIZE), resample=3)  # bicubic
                 emit(previous)
                 next_time += step
