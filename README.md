@@ -1,11 +1,12 @@
 # Deepfake Detection with Grad-CAM
 
+[![CI](https://github.com/thourihan/DeepfakeDetection/actions/workflows/ci.yml/badge.svg)](https://github.com/thourihan/DeepfakeDetection/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/python-3.12+-blue.svg)
 ![License](https://img.shields.io/github/license/thourihan/DeepfakeDetection.svg)
 ![GitHub release](https://img.shields.io/github/v/release/thourihan/DeepfakeDetection.svg)
 ![Stars](https://img.shields.io/github/stars/thourihan/DeepfakeDetection?style=social)
 
-Check whether a video or image is a deepfake, see how confident the model is, and compare how detectors hold up on generators they were not trained on. Video detection and the evaluation protocol are where the project is heading; still-image detection with Grad-CAM stays fully supported.
+Check whether a face image is fake and see where the model looked. Lightweight classifiers run on your own machine, from the command line, a browser studio or Python. It can also check whether a video is AI-generated.
 
 [![Local inference studio with model scores and Grad-CAM comparisons](docs/images/studio.png)](docs/cli.md#local-studio)
 
@@ -32,22 +33,12 @@ and saves a comparison PNG and metadata in `outputs/inference/`.
 ## Check a video
 
 ```bash
-python -m pip install .
 deepfake-detection predict-video clip.mp4 --device cpu
 ```
 
-Prints a verdict (`fake` or `real`), the probability, the per-frame scores and their
-timestamps.
-
-**How it works:** the clip is re-encoded in one standard way, so file format gives little away.
-Eight frames go through a frozen CLIP ViT-B/16, a ~10 KB classifier trained here scores each
-one, and the scores are averaged.
-
-**How well:** on [GenBuster-Bench++](https://huggingface.co/datasets/l8cv/GenBuster-Bench-plusplus)
-(1,000 real and 1,000 AI-generated clips, none used to build the detector) it scores 0.91 AUC.
-At its default cutoff it catches 55% of the fakes and wrongly flags 5% of real clips, so
-"real" is not proof that a clip is real. These are fully AI-generated videos, not face swaps.
-[Full results and limits](docs/video.md).
+For fully AI-generated clips, not face swaps. It misses many fakes, so read
+[how accurate it is](docs/video.md) before relying on a "real" verdict.
+The first run downloads CLIP weights.
 
 ## Compare models or open the UI
 
@@ -60,7 +51,7 @@ deepfake-detection ui --download-weights
 Supports EfficientFormerV2-S1, EfficientNet-B3 and FasterViT-2-224.
 The CLI and browser UI share the same inference service.
 Open **http://127.0.0.1:8765** after launching the UI.
-The **Video** tab takes an MP4, shows a verdict with its confidence and a frame-by-frame timeline.
+The **Video** tab does the same for an MP4, with a frame-by-frame timeline.
 
 ## Use it in Python
 
@@ -75,12 +66,14 @@ for result in service.predict_many(["samples/real/neil_armstrong.jpg"]):
 Reuse loaded models across images; access scores, heatmaps and overlays through
 the [Python API](docs/inference-service.md).
 
-## Go further
+## Documentation
 
-- [Commands and installation](docs/cli.md) · [Python API](docs/inference-service.md)
-- [Configuration](docs/configuration.md) · [Checkpoints and downloads](docs/checkpoints.md)
-- [Video detection](docs/video.md) · [Fast video training](docs/fast-training.md)
-- [Training and evaluation](docs/training.md) · [Research paper](docs/project-report.pdf) · [v0.5.0 release notes](docs/releases/v0.5.0.md)
-- [Contributing and tests](CONTRIBUTING.md) · [Runtime architecture](docs/runtime.md) · [Compatibility guarantees](docs/compatibility-contract.md)
+- **Use:** [commands and installation](docs/cli.md) · [Python API](docs/inference-service.md) · [video detection](docs/video.md) · [checkpoints](docs/checkpoints.md)
+- **Train:** [training](docs/training.md) · [configuration](docs/configuration.md) · [fast video training](docs/fast-training.md)
+- **Contribute:** [setup and tests](CONTRIBUTING.md) · [runtime architecture](docs/runtime.md) · [compatibility guarantees](docs/compatibility-contract.md)
+- **Background:** [original project report](docs/project-report.pdf) · [v0.5.0 release notes](docs/releases/v0.5.0.md)
+
+Started as a college machine learning project by Henry Gutierrez, Devin Hunsberger and
+Tim Hourihan. [MIT license](LICENSE).
 
 Found a bug or have an idea? [Open an issue](https://github.com/thourihan/DeepfakeDetection/issues).
