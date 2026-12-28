@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -26,6 +27,7 @@ class LoadedDetector:
     normalize: bool
     labels: dict[int, str]
     device: torch.device
+    cutoff: float = 0.5
 
     def probabilities(self, batch: torch.Tensor) -> torch.Tensor:
         """The single finite-logit/softmax path used by images and evaluation."""
@@ -38,6 +40,12 @@ class LoadedDetector:
                 raise ValueError(
                     f"{self.name}: model must return finite logits for every configured class"
                 )
+            if self.cutoff != 0.5:
+                # Shift the fake logit so the cutoff lands on 0.5: argmax, confidence
+                # and Grad-CAM's target then agree without special cases.
+                fake = next(i for i, label in self.labels.items() if label.lower() == "fake")
+                logits = logits.clone()
+                logits[:, fake] -= math.log(self.cutoff / (1 - self.cutoff))
             return logits.softmax(dim=1)
 
     def predict(self, image: Image.Image, gradcam: bool) -> ModelPrediction:
@@ -137,4 +145,5 @@ def load_detector(
         settings.preprocessing.normalize,
         class_labels,
         device,
+        settings.cutoff,
     )

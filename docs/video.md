@@ -12,6 +12,24 @@ deepfake-detection predict-video clip.mp4 --frames 8 --aggregation median
 The output is JSON: `label`, `p_fake`, `confidence` (probability of the reported label),
 `threshold`, the per-frame `frame_scores` and `timestamps`, plus the detector name and license.
 
+## Final test
+
+The shipped detector was scored once, with nothing tuned, on all 2,000 videos of
+[GenBuster-Bench++](https://huggingface.co/datasets/l8cv/GenBuster-Bench-plusplus) (MIT),
+which shares no file with any data used to build or choose it.
+
+| Measure | Result | 95% interval |
+| --- | ---: | --- |
+| AUC | 0.910 | 0.897 to 0.921 |
+| Fakes caught at the default cutoff | 55% | 52% to 58% |
+| Real clips flagged at the default cutoff | 5.3% | 3.9% to 6.7% |
+| Fakes caught with the cutoff set for 5% false alarms | 54% | 47% to 63% |
+
+The clips are not labeled by generator, so there is no per-generator breakdown.
+
+With the model already loaded, a 5 s, 1024 px clip takes about 2.5 s on a laptop RTX 5060,
+mostly re-encoding. A single command-line run takes about 12 s including startup.
+
 ## Detectors
 
 A detector says how to score frames and how to turn scores into a verdict (frames to sample,
@@ -117,7 +135,14 @@ Shrinking clips to 192 or 128 px before the usual resize changed no AUC by more 
 0.006 on 600 older GenVidBench clips, so native resolution is not inflating those
 scores. It does lower the share of fakes caught at the fixed cutoff.
 
-These are development sets, not a final test, and all the generators are open models.
+These are development sets, and all four generators are open models.
+
+Two upgrades were tried and not adopted: training on some of these newer generators, and a
+larger backbone (PE-Core L). Both looked much better on the development sets, but neither
+passed a check on 497 Sora clips from
+[ComGenVid](https://huggingface.co/datasets/OmerXYZ/comgenvid), a collection no model
+had trained on. Details are in
+[issue #109](https://github.com/thourihan/DeepfakeDetection/issues/109).
 
 To run this on your own prepared collections:
 
