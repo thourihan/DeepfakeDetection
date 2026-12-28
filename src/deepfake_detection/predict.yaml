@@ -1,16 +1,21 @@
 mode: predict
 device: cuda
+# Cutoffs were chosen on the validation split for the released weights (balanced
+# accuracy). Remove them if you point a model at your own weights.
 models:
   efficientformerv2_s1:
     architecture: efficientformerv2_s1
     weights: weights/efficientformerv2_s1.pth
+    cutoff: 0.558
     labels: {"0": fake, "1": real}
   efficientnet_b3:
     architecture: efficientnet_b3_legacy
     weights: weights/efficientnet_b3.pth
+    cutoff: 0.73
     labels: {"0": fake, "1": real}
   faster_vit_2_224:
     architecture: faster_vit_2_224
     weights: weights/faster_vit_2_224.pth
+    cutoff: 0.9
     labels: {"0": fake, "1": real}
 selection: [efficientformerv2_s1]

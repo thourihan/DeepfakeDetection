@@ -15,7 +15,9 @@ organization may change while these guarantees remain covered.
   models. Calls reuse loaded models. Streams retain input order and do not imply
   minibatching or fusion.
 - Class scores are finite softmax probabilities, confidence is the selected score,
-  and image prediction chooses argmax. These scores are not calibration guarantees.
+  and image prediction chooses argmax. A model's `cutoff` setting shifts the fake logit
+  before softmax; the bundled cutoffs apply to the released weights. These scores are
+  not calibration guarantees.
 - Class labels follow each checkpoint's output order. Malformed/conflicting mappings
   are rejected. Legacy weights need explicit class metadata; labels are not guessed.
 - `gradcam=False` avoids CAM calculation and returns no heatmap/overlay. With CAM,

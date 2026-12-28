@@ -87,6 +87,8 @@ class DetectorSettings(StrictSettings):
     )
     display_name: str | None = None
     name: str = "detector"
+    # Softmax fake probability at which the verdict turns to "fake".
+    cutoff: float = Field(0.5, gt=0, lt=1)
     kwargs: dict[str, Any] = Field(default_factory=dict)
     pretrained: bool = False
     training: TrainingConfig | None = None
